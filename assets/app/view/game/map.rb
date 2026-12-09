@@ -5,6 +5,7 @@ require '../lib/settings'
 require 'view/game/axis'
 require 'view/game/hex'
 require 'view/game/map_legend'
+require 'view/game/mars_frame'
 require 'view/game/sea_crossings'
 require 'view/game/tile_confirmation'
 require 'view/game/tile_selector'
@@ -66,7 +67,13 @@ module View
         routes = @routes
         routes = @historical_routes if routes.none?
 
+        mars = @game.class.const_defined?(:WRAP_EXITS)
         @hexes.map! do |hex|
+          if mars && hex.original_tile.color == :gray
+            next h(MarsFrame, hex: hex, routes: routes, start_pos: @start_pos)
+          end
+
+
           clickable = @show_starting_map ? false : step&.available_hex(entity_or_entities, hex)
           opacity = clickable ? 1.0 : 0.5
           h(

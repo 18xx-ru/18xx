@@ -223,6 +223,22 @@ module Engine
           'H15' => 'Mining Area Alpha',
         }.freeze
 
+        # The order in each frame hex follows its towns (and the historical lane order).
+        WRAP_EXITS = {
+          'A10' => [%w[A C6 3 C14 0], %w[B D5 2 D15 1], %w[C D5 3 D15 0], %w[D D5 4 D15 5], %w[E E6 3 E14 0]],
+          'K10' => [%w[F G6 3 G14 0], %w[G H5 2 H15 1], %w[H H5 3 H15 0], %w[I H5 4 H15 5], %w[J I6 3 I14 0]],
+          'F1' => [%w[4 C8 1 I8 5], %w[3 C8 2 I8 4], %w[2 C6 1 I6 5], %w[1 C6 2 I6 4]],
+          'F19' => [%w[8 C14 1 I14 5], %w[7 C14 2 I14 4], %w[6 C12 1 I12 5], %w[5 C12 2 I12 4]],
+        }.freeze
+
+        # Each lane has its own town. At the opposite edge lane numbering is reversed.
+        def self.wrap_tracks(a, b, count)
+          Array.new(count) do |i|
+            "town=revenue:10;path=a:#{a},b:_#{i},a_lane:#{count}.#{i};" \
+              "path=a:#{b},b:_#{i},a_lane:#{count}.#{count - i - 1}"
+          end.join(';')
+        end
+
         HEXES = {
           white: {
             # Board 1
@@ -260,11 +276,12 @@ module Engine
           },
           gray: {
             ['A4'] => 'path=a:4,b:0,lanes:5',
-            %w[A6 A8 A10 A12 A14 K6 K8 K10 K12 K14] => 'path=a:3,b:0,lanes:5',
+            %w[A6 A8 A12 A14 K6 K8 K12 K14] => 'path=a:3,b:0,lanes:5',
+            %w[A10 K10] => wrap_tracks(3, 0, 5),
             ['A16'] => 'path=a:3,b:5,lanes:5',
             ['B3'] => 'path=a:5,b:1,a_lane:4.0,b_lane:5.4;'\
-                       'path=a:5,b:1,a_lane:4.1,b_lane:5.3
-                       path=a:4,b:1,a_lane:3.0,b_lane:5.2;'\
+                       'path=a:5,b:1,a_lane:4.1,b_lane:5.3;'\
+                       'path=a:4,b:1,a_lane:3.0,b_lane:5.2;'\
                        'path=a:4,b:1,a_lane:3.1,b_lane:5.1;'\
                        'path=a:4,b:1,a_lane:3.2,b_lane:5.0',
             ['B5'] => 'path=a:5,b:4,b_lane:4.0;'\
@@ -316,14 +333,14 @@ module Engine
             ['E16'] => 'path=a:2,b:1,b_lane:2.0;'\
                        'path=a:3,b:1,b_lane:2.1',
             ['E18'] => 'path=a:2,b:5,lanes:4',
-            ['F1'] => 'path=a:1,b:5,lanes:4',
+            ['F1'] => wrap_tracks(1, 5, 4),
             ['F3'] => '',
             %w[F5 F11] => 'path=a:1,b:5',
             %w[F7 F13] => 'path=a:2,b:4;'\
                           'path=a:1,b:5',
             %w[F9 F15] => 'path=a:2,b:4',
             ['F17'] => '',
-            ['F19'] => 'path=a:2,b:4,lanes:4',
+            ['F19'] => wrap_tracks(2, 4, 4),
             ['G2'] => 'path=a:2,b:5,lanes:4',
             ['G4'] => 'path=a:0,b:4,b_lane:2.1;'\
                       'path=a:5,b:4,b_lane:2.0',

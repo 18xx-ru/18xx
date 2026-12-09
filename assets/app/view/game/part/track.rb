@@ -91,6 +91,7 @@ module View
         }.freeze
 
         needs :tile
+        needs :visible_paths, default: nil
         needs :region_use
         needs :routes
 
@@ -101,7 +102,7 @@ module View
           # Array<Array<Path>>
           @routes_paths = @routes.map { |route| route.paths_for(@tile.paths) }
 
-          paths_and_stubs = @tile.paths + @tile.stubs + @tile.future_paths
+          paths_and_stubs = @visible_paths || (@tile.paths + @tile.stubs + @tile.future_paths)
           path_indexes = paths_and_stubs.to_h { |p| [p, indexes_for(p)] }
 
           sorted = paths_and_stubs
