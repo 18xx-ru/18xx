@@ -117,9 +117,10 @@ module Engine
       @node_chains[[start_node, end_node]] ||=
         begin
           new_chains = []
-          start_node.paths.each do |start_path|
-            start_path.walk(skip_track: skip_track) do |current, visited|
-              next unless current.nodes.include?(end_node)
+          start_node.each_route_start do |start_path, entry|
+            options = { skip: entry, skip_track: skip_track, stop_at_links: !!@game.edge_stops }
+            start_path.walk(**options) do |current, visited|
+              next unless end_node.route_end?(current, visited[current])
 
               paths = visited.keys
               new_chains << {
@@ -288,7 +289,12 @@ module Engine
         cpaths = c[:chain][:paths]
         next if cpaths.empty?
 
-        cpaths[0].nodes.include?(c[:left]) ? cpaths : cpaths.reverse
+        forward = if c[:left].is_a?(Part::EdgeStop) || c[:right].is_a?(Part::EdgeStop)
+                    c[:chain][:nodes].first == c[:left]
+                  else
+                    cpaths[0].nodes.include?(c[:left])
+                  end
+        forward ? cpaths : cpaths.reverse
       end.compact
     end
 
@@ -409,6 +415,9 @@ module Engine
 
       @node_signatures = nil
       @connection_data
+    rescue GameError
+      @connection_data = nil
+      raise
     end
 
     private
@@ -458,9 +467,15 @@ module Engine
           found = (get_node_chains(from, to) + get_node_chains(to, from)).find do |ch|
             ch[:id] == saved['hexes'] && (ch[:paths] & used).empty?
           end
-          return segment(found, left: from) if found
+          if found
+            raise GameError, 'Disconnected route segments' if @game.edge_stops && previous && previous[:right] != from
+
+            return segment(found, left: from)
+          end
         end
       end
+
+      raise GameError, 'Unknown route connection' if @game.edge_stops
 
       candidates = find_matching_chains(hex_ids).reject { |chain| (chain[:paths] & used).any? }
       if previous
@@ -499,6 +514,8 @@ module Engine
 
     def node_by_signature(signature)
       return unless signature
+
+      return @game.edge_stops[signature] if @game.edge_stops&.key?(signature)
 
       hex_id = signature.sub(/-\d+\z/, '')
       index = signature[/\d+\z/].to_i

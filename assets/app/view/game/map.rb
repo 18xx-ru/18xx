@@ -5,7 +5,7 @@ require '../lib/settings'
 require 'view/game/axis'
 require 'view/game/hex'
 require 'view/game/map_legend'
-require 'view/game/mars_frame'
+require_tree 'view/game/map_layers'
 require 'view/game/sea_crossings'
 require 'view/game/tile_confirmation'
 require 'view/game/tile_selector'
@@ -41,7 +41,8 @@ module View
       def render
         return h(:div, []) if (@layout = @game.layout) == :none
 
-        @hexes = @show_starting_map ? @game.clone([]).hexes : @game.hexes.dup
+        map_game = @show_starting_map ? @game.clone([]) : @game
+        @hexes = map_game.hexes.dup
 
         axes_hexes = @hexes.reject(&:ignore_for_axes)
         @cols = compute_axes(axes_hexes.map(&:x))
@@ -67,13 +68,11 @@ module View
         routes = @routes
         routes = @historical_routes if routes.none?
 
-        mars = @game.class.const_defined?(:WRAP_EXITS)
+        layer_name = @game.class.name.split('::')[-2]
+        layer = MapLayers.const_get(layer_name) if MapLayers.const_defined?(layer_name, false)
+        @layer_margin = layer ? layer::MARGIN : 0
+        @hexes.select! { |hex| layer.draw_hex?(hex) } if layer
         @hexes.map! do |hex|
-          if mars && hex.original_tile.color == :gray
-            next h(MarsFrame, hex: hex, routes: routes, start_pos: @start_pos)
-          end
-
-
           clickable = @show_starting_map ? false : step&.available_hex(entity_or_entities, hex)
           opacity = clickable ? 1.0 : 0.5
           h(
@@ -90,6 +89,7 @@ module View
         end
         @hexes.compact!
 
+        @hexes << h(layer, game: map_game, routes: @show_starting_map ? [] : routes, start_pos: @start_pos) if layer
         children = [render_map(routes)]
 
         if current_entity && @tile_selector
@@ -165,11 +165,11 @@ module View
       end
 
       def map_x
-        GAP + FONT_SIZE
+        @layer_margin + GAP + FONT_SIZE
       end
 
       def map_y
-        GAP + (@layout == :flat ? (FONT_SIZE / 2) : FONT_SIZE)
+        @layer_margin + GAP + (@layout == :flat ? (FONT_SIZE / 2) : FONT_SIZE)
       end
 
       def map_size
@@ -184,6 +184,9 @@ module View
 
       def render_map(routes)
         width, height = map_size
+        margin = 2 * @layer_margin * @scale
+        width += margin
+        height += margin
 
         props = {
           attrs: {
