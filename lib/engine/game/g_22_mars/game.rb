@@ -13,6 +13,17 @@ module Engine
         include Entities
         include Map
 
+        attr_reader :edge_stops
+
+        def connect_hexes
+          super
+          @edge_stops = WRAP_EXITS.to_h do |label, ends|
+            signature = "outpost-#{label}"
+            anchors = ends.map { |id, edge| [hex_by_id(id), edge] }
+            [signature, Part::EdgeStop.new(signature, anchors, '10')]
+          end
+        end
+
         GAME_END_CHECK = { stock_market: :current_or, fixed_round: :current_or }.freeze
 
         BANKRUPTCY_ENDS_GAME_AFTER = :all_but_one

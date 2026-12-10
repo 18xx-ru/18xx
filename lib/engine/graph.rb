@@ -287,6 +287,11 @@ module Engine
           hex = path.hex
 
           path.exits.each do |edge|
+            if (stop = hex.edge_links&.[](edge))
+              nodes[stop] = true
+              local_nodes[stop] = true
+              yield stop if block_given?
+            end
             hexes[hex][edge] = true
             hexes[hex.neighbors[edge]][hex.invert(edge)] = true if !@check_regions || !@game.region_border?(hex, edge)
           end

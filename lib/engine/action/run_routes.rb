@@ -32,6 +32,12 @@ module Engine
             nodes: route['nodes'],
           }.select { |_, v| v }
 
+          if game.edge_stops
+            opts.delete(:revenue)
+            opts.delete(:hexes)
+            opts.delete(:revenue_str)
+          end
+
           routes << Route.new(
             game,
             game.phase,

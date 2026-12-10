@@ -96,12 +96,11 @@ module Engine
         end
 
         walk_corporation = graph.no_blocking? ? nil : corporation
-        graph.walk_token(node, corporation: walk_corporation, skip_paths: skip_paths, links: true,
-                               revisit: true) do |_, vp|
+        consider = lambda do |vp, endpoint|
           paths = vp.keys
           chains = []
           chain = []
-          left = nil
+          left = node if node.is_a?(Part::EdgeStop)
           right = nil
           last_left = nil
           last_right = nil
@@ -134,6 +133,10 @@ module Engine
 
           paths.each do |path|
             if path.path?
+              if (stop = vp[path]).is_a?(Part::EdgeStop) && !(path == paths.first && stop == node)
+                assign.call(stop, nil)
+                assign.call(stop, nil)
+              end
               chain << path
               a, b = path.nodes
 
@@ -146,6 +149,8 @@ module Engine
               last_left, last_right = path.nodes
             end
           end
+
+          assign.call(endpoint, nil) if endpoint
 
           # a 1-city Local train will have no chains but will have a left; route.revenue will reject if not valid for game
           if chains.empty?
@@ -163,6 +168,7 @@ module Engine
             id = [paths.map!(&:object_id).sort!, chains.filter_map { |c| c[:id] if c[:paths].empty? }]
           end
 
+          id << chains.flat_map { |c| c[:nodes].grep(Part::EdgeStop).map(&:signature) } if @game.edge_stops
           next if connections[id]
 
           connections[id] = chains.map do |c|
@@ -208,6 +214,17 @@ module Engine
           end
 
           next :abort if path_abort.empty?
+        end
+
+        graph.walk_token(node, corporation: walk_corporation, skip_paths: skip_paths, links: true,
+                               revisit: true) do |path, vp|
+          if @game.edge_stops && path.path?
+            path.exits.each do |exit|
+              stop = path.hex.edge_links&.[](exit)
+              consider.call(vp, stop) if stop && vp[path] != stop
+            end
+          end
+          consider.call(vp, nil)
         end
       end
 
@@ -269,6 +286,10 @@ module Engine
         if paths.size == 1 && all_paths.size > 1
           paths[0].edges.each { |edge| check_edge_and_set(bitfield, edge.id, hexside_bits) }
         elsif paths.size == 1 # special case for tiny intra-tile path like in 18NewEngland (issue #6890)
+          if conn[:chain][:nodes].any? { |n| n.is_a?(Part::EdgeStop) }
+            paths[0].edges.each { |edge| check_edge_and_set(bitfield, edge.id, hexside_bits) }
+            next
+          end
           hexside_left = paths[0].nodes[0].id
           check_edge_and_set(bitfield, hexside_left, hexside_bits)
           if paths[0].nodes.size > 1 # local trains may not have a second node
@@ -334,7 +355,8 @@ module Engine
       bitfield[entry] |= mask
     end
 
-    %x{
+    if RUBY_ENGINE == 'opal'
+      %x{
       class Autorouter {
         constructor(router, trains_to_routes_map, update_callback) {
           this.router = router;
@@ -564,6 +586,7 @@ module Engine
         "use strict";
         return new Promise(resolve => requestAnimationFrame(resolve));
       }
-    }
+      }
+    end
   end
 end
