@@ -21,6 +21,7 @@ module Engine
             raise GameError, 'Only unused trains may run' unless action.routes.all? { |route| trains.include?(route.train) }
 
             super
+            @game.use_labor_transports!(action.entity, action.routes)
           end
         end
       end
