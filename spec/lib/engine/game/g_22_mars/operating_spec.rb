@@ -48,6 +48,18 @@ describe Engine::Game::G22Mars::Game do
     expect(route_for('8', nodes.reverse).revenue).to eq(170)
   end
 
+  it 'only extends the hyperdrive train when its route includes an outpost' do
+    left = station('D5', [3], 20)
+    right = station('D15', [0], 30)
+    left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
+    route = route_for('2', [left, game.edge_stops.fetch('outpost-C'), right])
+    expect { route.revenue }.to raise_error(Engine::RouteTooLong)
+    game.attach_hyperdrive!(game.company_by_id('PH'), route.train)
+    expect(route.revenue).to eq(70)
+    expect(game.route_train_distance(route, game.train_by_id('2-1'))).to eq(2)
+    expect(game.route_train_distance(Engine::Route.new(game, game.phase, route.train), route.train)).to eq(2)
+  end
+
   it 'finishes at the end of the current OR when a share reaches 300c' do
     start(corporation, 90)
     start(other, 60)
