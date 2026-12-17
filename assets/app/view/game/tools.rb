@@ -25,10 +25,18 @@ module View
           h(RenameHotseat),
           *render_tools,
           h(AutoRouterSettings),
-          h(GameData, actions: @game.raw_actions.map(&:to_h)),
+          game_data,
           h(GameDetails),
           *help_links,
         ])
+      end
+
+      def game_data
+        if @game.active_step&.current_actions&.include?('blind_bid')
+          return h(:p, 'Game data will be available after the bids are revealed.')
+        end
+
+        h(GameData, actions: @game.raw_actions.map(&:to_h))
       end
 
       def player_notification

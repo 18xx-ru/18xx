@@ -28,7 +28,8 @@ module View
         end
 
         if @current_actions.include?('buy_shares') && (step = @game.round.step_for(@entity, 'buy_shares'))
-          children << render_shares('Redeem', step.redeemable_shares(@entity), Engine::Action::BuyShares)
+          redeem_text = step.respond_to?(:redeem_text) ? step.redeem_text(@entity) : 'Redeem'
+          children << render_shares(redeem_text, step.redeemable_shares(@entity), Engine::Action::BuyShares)
         end
 
         h('div.margined', children.compact)
