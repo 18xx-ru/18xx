@@ -56,6 +56,7 @@ module Engine
 
             action.token = token
             super
+            @game.update_colony_logos(token)
             if slot && city.tokens[slot] != token
               city.delete_token!(token)
               city.tokens[slot] = token

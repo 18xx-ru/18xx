@@ -27,8 +27,16 @@ module Engine
               next if index.zero?
 
               token.type = self.class::COLONIES[index]
+              update_colony_logos(token)
             end
           end
+        end
+
+        def update_colony_logos(token)
+          prefix = "/logos/22Mars/colonies.svg##{token.corporation.id}-"
+          suffix = '-map' if token.used
+          token.logo = "#{prefix}#{token.type}#{suffix}"
+          token.simple_logo = "#{prefix}#{token.type.to_s[0].upcase}#{suffix}"
         end
 
         def board_coordinates
