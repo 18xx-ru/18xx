@@ -196,6 +196,28 @@ describe Engine::Game::G22Mars::Game do
     expect(route_through(home, city).revenue).to eq(20)
   end
 
+  it 'distinguishes colony types with icons or letters and adds the owner on the map' do
+    start(corporation)
+    home = game.hex_by_id(corporation.coordinates)
+    destination = game.hex_by_id('D7')
+    add_track(home, [home.neighbor_direction(destination)])
+    city = add_track(destination, [destination.neighbor_direction(home)])
+    round = operate(step::Token)
+    tokens = corporation.tokens
+
+    expect(tokens.first.logo).to eq(corporation.logo)
+    prefix = '/logos/22Mars/colonies.svg#TRE-'
+    expect(tokens.drop(1).map(&:logo)).to eq(%w[miner tourist convict].map { |type| prefix + type })
+    expect(tokens.drop(1).map(&:simple_logo)).to eq(%w[M T C].map { |letter| prefix + letter })
+
+    round.process_action(Engine::Action::PlaceToken.new(corporation, city: city, slot: 0, token_type: :convict))
+    convict = city.tokens.first
+    expect(convict.logo).to end_with('#TRE-convict-map')
+    expect(convict.simple_logo).to end_with('#TRE-C-map')
+    revolt
+    expect(convict).to have_attributes(status: :flipped, logo: prefix + 'convict-map', simple_logo: prefix + 'C-map')
+  end
+
   it 'offers token placement only on the reachable cluster of a C-C hex' do
     company = game.corporation_by_id('SRC')
     home = game.hex_by_id(corporation.coordinates)
