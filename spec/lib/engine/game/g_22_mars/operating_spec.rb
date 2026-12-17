@@ -60,6 +60,18 @@ describe Engine::Game::G22Mars::Game do
     expect(game.route_train_distance(Engine::Route.new(game, game.phase, route.train), route.train)).to eq(2)
   end
 
+  it 'skips a blockaded operator exactly once and continues with the next corporation' do
+    start(corporation, 90)
+    start(other, 60)
+    home = station('C14', [0], 20)
+    home.place_token(other, other.find_token_by_type(:convict), free: true, check_tokenable: false)
+    game.revolt_colonies!
+    round = operate(step::Revolt, step::TradeShares)
+    expect(corporation.share_price.price).to eq(80)
+    expect(round.current_entity).to be(other)
+    expect(round.actions_for(other)).to include('sell_shares')
+  end
+
   it 'finishes at the end of the current OR when a share reaches 300c' do
     start(corporation, 90)
     start(other, 60)
@@ -71,5 +83,17 @@ describe Engine::Game::G22Mars::Game do
     game.process_action(Engine::Action::Pass.new(other)).maybe_raise!
     expect(game.finished).to be(true)
     expect(game.game_end_reason).to eq(:stock_market)
+  end
+
+  it 'runs six priority auctions and eleven operating rounds even if nobody starts a corporation' do
+    3.times { game.process_action(Engine::Action::Pass.new(game.current_entity)).maybe_raise! }
+    6.times do
+      3.times { game.process_action(Engine::Action::BlindBid.new(game.current_entity, bids: [0])).maybe_raise! }
+      3.times { game.process_action(Engine::Action::Pass.new(game.current_entity)).maybe_raise! }
+    end
+    expect(game.or).to eq(11)
+    expect(game.revolt_happened?).to be(true)
+    expect(game.finished).to be(true)
+    expect(game.game_end_reason).to eq(:fixed_round)
   end
 end

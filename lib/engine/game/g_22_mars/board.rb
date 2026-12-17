@@ -13,6 +13,14 @@ module Engine
         MILITARY_BASE_VALUES = [70, 30, 50].freeze
         MILITARY_BASE_COLORS = %w[green red yellow].freeze
 
+        module RevoltingColony
+          def blocks?(corporation)
+            return true if corporation && !tokens.include?(nil) && tokens.any? { |t| t.type == :revolt }
+
+            super
+          end
+        end
+
         def setup_board
           @corporations.each do |corporation|
             corporation.tokens.each_with_index do |token, index|
@@ -193,8 +201,49 @@ module Engine
           super
         end
 
+        def colony_allowed?(token, city)
+          return false if revolting?(city) || city.available_slots.zero?
+          return false if city.tile.cities.any? do |c|
+                            c.tokens.any? do |t|
+                              t && t != token && t.corporation == token.corporation
+                            end
+                          end
+          return true if token.type == :normal
+
+          city.tokens.compact.all? { |t| [:normal, :robot, token.type].include?(t.type) }
+        end
+
+        def revolt_colonies!
+          @hexes.each do |hex|
+            hex.tile.cities.each do |city|
+              city.tokens.compact.each do |token|
+                next unless token.type == :convict
+
+                token.type = :revolt
+                token.status = :flipped
+                city.extend(RevoltingColony)
+              end
+            end
+          end
+          @corporations.each { |corp| corp.tokens.reject! { |token| !token.used && token.type == :convict } }
+          @graph.clear_graph_for_all
+        end
+
         def revolting?(city)
           city.tokens.any? { |token| token&.type == :revolt }
+        end
+
+        # Government Decision can move the home token, but the original cluster still determines a blockade.
+        def update_tile_lists(tile, old_tile)
+          super
+          return unless @vacated_home&.tile == old_tile
+
+          @vacated_home = old_tile.hex.city_map_for(tile).fetch(@vacated_home)
+        end
+
+        def blocked_by_revolt?(corporation)
+          home = corporation == @relocated_corporation ? @vacated_home : corporation.tokens.first.city
+          home && revolting?(home) && corporation.placed_tokens.none? { |t| %i[miner tourist].include?(t.type) }
         end
       end
     end
