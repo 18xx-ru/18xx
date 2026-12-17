@@ -60,6 +60,22 @@ describe Engine::Game::G22Mars::Game do
     expect(game.route_train_distance(Engine::Route.new(game, game.phase, route.train), route.train)).to eq(2)
   end
 
+  it 'requires a route, pays 20% per share, and forces a dividend at 35c' do
+    start(corporation, 90)
+    game.stock_market.move(corporation, [7, 0])
+    city = station('C14', [0], 20)
+    route = route_for('2', [city, game.edge_stops.fetch('outpost-A')])
+    round = operate(step::SpecialChoose, step::Track, step::Route, step::Dividend)
+    round.process_action(Engine::Action::Pass.new(corporation))
+    expect { round.process_action(Engine::Action::RunRoutes.new(corporation, routes: [])) }.to raise_error(Engine::GameError)
+    round.process_action(Engine::Action::RunRoutes.new(corporation, routes: [route]))
+    expect(round.active_step.dividend_types).to eq([:payout])
+    expect(round.active_step.share_price_change(corporation, 70)[:share_times]).to eq(2)
+    expect { round.process_action(Engine::Action::Dividend.new(corporation, kind: 'payout')) }
+      .to change { corporation.owner.cash }.by(8).and change(corporation, :cash).by(32)
+    expect(corporation.share_price.price).to eq(40)
+  end
+
   it 'skips a blockaded operator exactly once and continues with the next corporation' do
     start(corporation, 90)
     start(other, 60)
