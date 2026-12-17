@@ -211,9 +211,11 @@ module Engine
 
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
+            G22Mars::Step::ColonySlots,
+            G22Mars::Step::AmusementPark,
             G22Mars::Step::TradeShares,
             G22Mars::Step::BuyTrain,
-            Engine::Step::Track,
+            G22Mars::Step::Track,
             G22Mars::Step::Route,
             G22Mars::Step::Dividend,
           ], round_num: round_num)
