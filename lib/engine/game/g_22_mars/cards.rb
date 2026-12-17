@@ -66,6 +66,12 @@ module Engine
           end
           super
         end
+
+        def remove_colony!(token)
+          @log << "Removed #{token.corporation.name} #{token.type} token from #{token.hex.id}"
+          token.destroy!
+          @graph.clear_graph_for_all
+        end
       end
     end
   end
