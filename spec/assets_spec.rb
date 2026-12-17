@@ -4,6 +4,14 @@ require 'spec_helper'
 require 'assets'
 
 TEST_CASES = [
+  ['22Mars',
+   31,
+   [[0, 'permit', 'Buy or Discard Permit'],
+    [5, 'priority', 'Bid for Priority'],
+    [44, 'route', ['Run Routes', '!!undefinedundefined']],
+    [506, 'military_base', 'Arrange Colonies'],
+    [507, 'route_after_bankruptcy', 'Operating Round 11'],
+    [nil, 'end', 'Game Over']]],
   ['1889',
    314,
    [[6, 'stock_round', 'Pass (Share)'],
@@ -807,6 +815,12 @@ describe 'Assets' do
     def render_game(jsonfile, action_count, string)
       data = JSON.parse(File.read(jsonfile))
       render_game_at_action(data, action_count, string)
+    end
+
+    it 'keeps live 22Mars priority bids out of the game data tools until they are revealed' do
+      data = JSON.parse(File.read('spec/fixtures/22Mars/31.json'))
+      render_game_at_action(data.dup, 5, ['after the bids are revealed', '!!Download'], '#tools')
+      render_game_at_action(data.dup, 8, 'Download', '#tools')
     end
 
     TEST_CASES.each do |game, game_id, actions|
