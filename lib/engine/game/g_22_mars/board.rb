@@ -87,6 +87,26 @@ module Engine
         def mining_areas
           @mining_areas ||= self.class::MINES.transform_values { |id| board_coordinates[id] }.compact
         end
+
+        def mining_permit(hex)
+          mining_areas.key(hex.id)
+        end
+
+        def mining_allowed?(corporation, hex)
+          permit = mining_permit(hex)
+          !permit || corporation.companies.any? { |card| card.id == permit }
+        end
+
+        def graph_skip_paths(entity)
+          blocked = {}
+          mining_areas.each_value do |id|
+            hex = hex_by_id(id)
+            next if mining_allowed?(entity, hex)
+
+            hex.tile.paths.each { |path| blocked[path] = true }
+          end
+          blocked
+        end
       end
     end
   end

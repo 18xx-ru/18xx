@@ -231,6 +231,39 @@ module Engine
           player.bankrupt ? 0 : super
         end
 
+        def check_other(route)
+          return if @loading
+          return if route.paths.all? { |path| mining_allowed?(route.corporation, path.hex) }
+
+          raise GameError, 'A mining permit is required for this route'
+        end
+
+        def revenue_for(route, stops)
+          values = stops.map { |stop| stop_revenue(route, stop) }
+          bonus = case route.train.name
+                  when '7' then [values.first, values.last].max
+                  when '8' then values.first + values.last
+                  else 0
+                  end
+          values.sum + bonus
+        end
+
+        def stop_revenue(route, stop)
+          value = stop.route_revenue(@phase, route.train)
+          if stop.city?
+            stop.tokens.compact.each do |token|
+              next if token.type == :robot
+
+              value += token.type == :convict ? 20 : 10
+            end
+          end
+          value
+        end
+
+        def revenue_str(route)
+          route.visited_stops.map { |stop| stop.is_a?(Part::EdgeStop) ? stop.signature : stop.hex.name }.join('–')
+        end
+
         def ipo_name(_entity = nil)
           'Treasury'
         end
