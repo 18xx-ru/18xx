@@ -188,6 +188,11 @@ module Engine
           super
         end
 
+        # Earlier hotseat saves can store a seed as a string.
+        def initialize_seed(seed)
+          super(seed.to_s.empty? ? nil : seed.to_i)
+        end
+
         def setup_preround
           setup_cards
         end
