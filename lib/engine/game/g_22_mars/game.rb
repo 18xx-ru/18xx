@@ -127,17 +127,20 @@ module Engine
           Engine::Round::Operating.new(self, [
             G22Mars::Step::ColonySlots,
             G22Mars::Step::AmusementPark,
+            G22Mars::Step::Revolt,
             G22Mars::Step::TradeShares,
             G22Mars::Step::BuyTrain,
             G22Mars::Step::Track,
             G22Mars::Step::Route,
             G22Mars::Step::Dividend,
+            G22Mars::Step::Token,
           ], round_num: round_num)
         end
 
         def new_operating_round(round_num = 1)
           @or += 1
           @operating_rounds = 1 if @or == self.class::LAST_OR
+          check_revolt!
           super
         end
 
@@ -153,6 +156,19 @@ module Engine
 
         def revolt_happened?
           @revolt_happened
+        end
+
+        def check_revolt!
+          return if revolt_happened? || !self.class::REVOLT_ROUNDS.cover?(@or)
+
+          if @or == @revolt_round
+            @log << '-- Red cube! Convict colonies revolt. Revolt cards are now available. --'
+            @revolt_happened = true
+            revolt_colonies!
+            revolt_cards!
+          else
+            @log << '-- Green cube. No revolt this round. --'
+          end
         end
 
         def must_buy_train?(entity)
@@ -230,6 +246,9 @@ module Engine
         def stop_revenue(route, stop)
           value = stop.route_revenue(@phase, route.train)
           if stop.city?
+            return 0 if revolting?(stop)
+
+            value = black_revenue(route.corporation, stop) if black_tile?(stop.tile)
             stop.tokens.compact.each do |token|
               next if token.type == :robot
 
@@ -245,6 +264,35 @@ module Engine
 
         def ipo_name(_entity = nil)
           'Treasury'
+        end
+
+        def timeline
+          [
+            'Draw a revolt cube before ORs 5–8 until the red cube is drawn.',
+            'The game ends after OR 11 or the OR in which a share reaches 300c.',
+          ]
+        end
+
+        def show_progress_bar?
+          true
+        end
+
+        def progress_information
+          steps = [{ type: :PRE }]
+          (1..self.class::LAST_OR).each do |number|
+            steps << { type: :SR, name: (number.to_f / 2).ceil.to_s } if number.odd?
+            steps << { type: :OR, name: number.to_s, value: draw_revolt_marker(number) }
+          end
+          steps << { type: :End }
+        end
+
+        def draw_revolt_marker(number)
+          return unless self.class::REVOLT_ROUNDS.include?(number)
+          return '✔' if revolt_happened? && number == @revolt_round
+          return '—' if revolt_happened? && number > @revolt_round
+          return '✘' if number <= @or
+
+          number == self.class::REVOLT_ROUNDS.last ? '✔' : '✘/✔'
         end
 
         def price_movement_chart

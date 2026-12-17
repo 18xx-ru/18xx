@@ -35,6 +35,17 @@ module Engine
           super.select { |card| card.owned_by_player? || card.owner.floated? }
         end
 
+        def revolt_cards!
+          @companies.each do |card|
+            next if card.closed? || card.revolt?
+            next if card.mining? && card.owned_by_corporation? && card.owner.floated?
+            next if card.id == 'PH' && card.activated?
+
+            card.close!
+          end
+          @graph.clear_graph_for_all
+        end
+
         def company_status_str(company)
           return 'Available after revolt' if company.revolt? && !revolt_happened?
           return unless company.activated?
@@ -65,6 +76,15 @@ module Engine
             @hyperdrive = nil
           end
           super
+        end
+
+        def place_factory!(card, city, extra)
+          factory = Corporation.new(sym: card.id, name: card.name, logo: '22Mars/RF', tokens: [])
+          @robot_factory = Token.new(factory, type: :robot)
+          city.place_token(factory, @robot_factory, free: true, extra_slot: extra, check_tokenable: false)
+          @log << "#{card.owner.name} puts #{card.name} #{extra ? 'under a colony' : 'in a slot'} on #{city.hex.id}"
+          card.close!
+          @graph.clear_graph_for_all
         end
 
         def remove_colony!(token)

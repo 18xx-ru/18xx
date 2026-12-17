@@ -49,6 +49,11 @@ describe Engine::Game::G22Mars::Game do
     route
   end
 
+  def revolt
+    game.instance_variable_set(:@revolt_happened, true)
+    game.revolt_colonies!
+  end
+
   it 'reproduces a hotseat map from the entered seed independently of the game ID' do
     players = %w[A B C D]
     saved = {
@@ -161,6 +166,117 @@ describe Engine::Game::G22Mars::Game do
     expect(round.active_step.available_hex(miner, mine)).not_to be_nil
     lay(miner, mine, '7')
     expect(permit.revenue).to eq(0)
+  end
+
+  it 'allows only matching, connected colonies and handles revolt per C-C cluster' do
+    before_hex = game.hex_by_id('D5')
+    middle_hex = game.hex_by_id('D7')
+    home_hex = game.hex_by_id(corporation.coordinates)
+    start(corporation)
+    stop = add_track(before_hex, [before_hex.neighbor_direction(middle_hex)])
+    home = add_track(home_hex, [home_hex.neighbor_direction(middle_hex)])
+    middle_hex.lay(Engine::Tile.from_code('clusters', :green,
+                                          'label=CC;city=revenue:30,slots:2;city=revenue:30,slots:2;' \
+                                          'path=a:0,b:_0;path=a:3,b:_0;path=a:2,b:_1;path=a:5,b:_1'))
+    city, other = middle_hex.tile.cities
+    outsider = game.corporation_by_id('NWC')
+    place(city, corporation, :convict)
+
+    expect(game.colony_allowed?(outsider.find_token_by_type(:convict), city)).to be(true)
+    expect(game.colony_allowed?(outsider.find_token_by_type(:tourist), city)).to be(false)
+    expect(game.colony_allowed?(corporation.find_token_by_type(:miner), other)).to be(false)
+    revolt
+    expect(game.colony_allowed?(outsider.find_token_by_type(:miner), city)).to be(false)
+    expect(game.colony_allowed?(outsider.find_token_by_type(:miner), other)).to be(true)
+    expect(route_through(home, city, stop).revenue).to eq(30)
+
+    place(city, game.corporation_by_id('IG'), :normal)
+    expect(city.blocks?(corporation)).to be(true)
+    expect { route_through(home, city, stop).revenue }.to raise_error(Engine::GameError, /Route is not connected/)
+    expect(route_through(home, city).revenue).to eq(20)
+  end
+
+  it 'offers token placement only on the reachable cluster of a C-C hex' do
+    company = game.corporation_by_id('SRC')
+    home = game.hex_by_id(corporation.coordinates)
+    destination = game.hex_by_id('E8')
+    edge = destination.neighbor_direction(home)
+    start(corporation)
+    add_track(home, [home.neighbor_direction(destination)])
+    destination.lay(Engine::Tile.from_code('clusters', :green,
+                                           "label=CC;city=revenue:30;city=revenue:30;path=a:#{edge},b:_0;" \
+                                           "path=a:#{(edge + 1) % 6},b:_1"))
+    city, other = destination.tile.cities
+    round = operate(step::Token)
+    tokener = round.active_step
+
+    expect(tokener.available_hex(corporation, destination)).to be(true)
+    expect(tokener.available_token_slot?(corporation, city, 0)).to be(true)
+    expect(tokener.selectable_token_choices(corporation, other)).to be_empty
+    wrong_city = Engine::Action::PlaceToken.new(corporation, city: other, slot: 0, token_type: :miner)
+    expect { round.process_action(wrong_city) }.to raise_error(Engine::GameError, /not connected/)
+    city.add_reservation!(company, 0)
+    expect(tokener.available_token_slot?(corporation, city, 0)).to be(false)
+  end
+
+  it 'gates the military base on both revolt and phase, permits a first lay, and preserves a home reservation' do
+    hex = game.hex_by_id(corporation.coordinates)
+    black = game.tiles.find { |tile| tile.name == 'MB' }
+    other = game.corporation_by_id('SRC')
+
+    expect(game.upgrades_to?(hex.tile, black)).to be_falsey
+    game.phase.next! until game.phase.tiles.include?(:black)
+    expect(game.upgrades_to?(hex.tile, black)).to be_falsey
+    revolt
+    expect(game.upgrades_to?(hex.tile, black)).to be(true)
+    expect(game.upgrades_to?(game.hex_by_id(other.coordinates).tile, black)).to be(false)
+
+    city = hex.tile.cities.first
+    expect(city).to be_reserved_by(corporation)
+    hex.lay(black)
+    game.build_military_base!(black.cities.first)
+    game.arrange_colonies!(black, '120')
+    start(corporation)
+    expect(black.cities.first.tokens[2]).to eq(corporation.placed_tokens.first)
+    expect(game.black_revenue(corporation, black.cities.first)).to eq(50)
+  end
+
+  it 'clears revolt markers, lets the builder assign occupied military slots, and honors a later slot choice' do
+    start(corporation)
+    hex = game.hex_by_id(corporation.coordinates)
+    old_tile = game.tiles.find { |tile| tile.name == 'M9' }
+    hex.lay(old_tile)
+    city = old_tile.cities.first
+    convict = place(city, game.corporation_by_id('IG'), :convict)
+    robot_card = game.company_by_id('RF')
+    game.assign_card!(robot_card, corporation)
+    game.place_factory!(robot_card, city, false)
+    revolt
+    expect(game.blocked_by_revolt?(corporation)).to be(true)
+    game.phase.next! until game.phase.tiles.include?(:black)
+
+    round = operate(step::ColonySlots, step::Track)
+    black = lay(corporation, hex, 'MB')
+    expect(round.active_step.choices.size).to eq(6)
+    round.process_action(Engine::Action::Choose.new(corporation, choice: '021'))
+    city = black.cities.first
+    expect(city.tokens.map { |token| token&.type }).to eq([:normal, :robot, nil])
+    expect(city.slot_icons.values.map(&:name)).to eq(%w[green red yellow])
+    expect(convict.corporation.tokens).not_to include(convict)
+    expect(game.blocked_by_revolt?(corporation)).to be(false)
+
+    guest = game.corporation_by_id('NWC')
+    start(guest)
+    home = game.hex_by_id(guest.coordinates)
+    add_track(home, [home.neighbor_direction(hex)])
+    round = operate(step::Token, entity: guest)
+    wrong_slot = Engine::Action::PlaceToken.new(guest, city: city, slot: 1, token_type: :miner)
+    expect { round.process_action(wrong_slot) }.to raise_error(Engine::GameError, /open colony slot/)
+    place_token = Engine::Action::PlaceToken.new(guest, city: city, slot: 2, token_index: 1).to_h
+    round.process_action(Engine::Action::PlaceToken.from_h(place_token, game))
+
+    expect(city.tokens[2]).to have_attributes(corporation: guest, type: :miner)
+    expect([corporation, guest, game.corporation_by_id('MS')].map { |corp| game.black_revenue(corp, city) }).to eq([70, 50, 30])
   end
 
   context 'with three regions' do
