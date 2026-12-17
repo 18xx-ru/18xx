@@ -186,4 +186,74 @@ describe Engine::Game::G22Mars::Game do
     expect(step.redeemable_shares(corporation)).to be_empty
     expect(game.issuable_shares(corporation).map(&:percent)).to eq([20, 40])
   end
+
+  context 'with two players' do
+    let(:game) { described_class.new(%w[A B], seed: 1) }
+
+    it 'requires emergency liquidation before bankruptcy, then continues with the remaining player' do
+      start(corporation, buyer, 90)
+      start(other, seller)
+      investment = other.ipo_shares.first
+      investment.transfer(buyer)
+      corporation.ipo_shares.each { |share| share.transfer(game.share_pool) }
+      corporation.set_cash(0, game.bank)
+      buyer.set_cash(0, game.bank)
+      game.place_home_token(corporation)
+      token = corporation.placed_tokens.first
+      market_space = corporation.share_price
+      enter_round(Engine::Round::Operating.new(game, [Engine::Game::G22Mars::Step::BuyTrain]))
+
+      expect(game.round.active_step.current_actions).not_to include('bankrupt')
+      cash_after_sale = buyer.cash + investment.price
+      act(Engine::Action::SellShares.new(buyer, shares: [investment]))
+      expect(buyer.cash).to eq(cash_after_sale)
+      expect(game.round.active_step.current_actions).to include('bankrupt')
+      act(Engine::Action::Bankrupt.new(corporation))
+
+      expect(corporation).to be_closed
+      expect(token.city.tokens).to include(token)
+      expect(market_space.corporations).not_to include(corporation)
+      expect(buyer.cash).to eq(0)
+      expect(game.player_value(buyer)).to eq(0)
+      expect(game.finished).to be_falsey
+      expect(game.current_entity).to be(other)
+      enter_round(game.stock_round)
+      expect(game.round.entities).to eq([seller])
+      bid(0)
+      expect(game.round.active_step.current_actions).to include('pass')
+    end
+  end
+
+  context 'with four players' do
+    let(:game) { described_class.new(%w[A B C D], seed: 1) }
+
+    it 'transfers a train-buying charter to a qualified CEO and closes the bankrupt player’s other charter' do
+      start(corporation, buyer, 90)
+      start(other, buyer)
+      corporation.ipo_shares.first.transfer(buyer)
+      corporation.ipo_shares.first(2).each { |share| share.transfer(seller) }
+      corporation.ipo_shares.first.transfer(game.share_pool)
+      other.ipo_shares.first.transfer(game.players[2])
+      other_train = game.depot.min_depot_train
+      game.buy_train(other, other_train, :free)
+      corporation.set_cash(0, game.bank)
+      buyer.set_cash(0, game.bank)
+      seller_cash = seller.cash
+      enter_round(Engine::Round::Operating.new(game, [Engine::Game::G22Mars::Step::BuyTrain]))
+
+      expect(game.round.active_step.current_actions).to include('bankrupt')
+      act(Engine::Action::Bankrupt.new(corporation))
+
+      expect(game.player_value(buyer)).to eq(0)
+      expect(other).to be_closed
+      expect(other_train.buyable).to be(false)
+      expect(game.players[2].shares_of(other)).to be_empty
+      expect(corporation.presidents_share.owner).to be(seller)
+      expect(game.current_entity).to be(corporation)
+      depot_train = game.depot.min_depot_train
+      act(Engine::Action::BuyTrain.new(corporation, train: depot_train, price: depot_train.price))
+      expect(corporation.trains).to eq([depot_train])
+      expect(seller.cash).to eq(seller_cash - depot_train.price)
+    end
+  end
 end
