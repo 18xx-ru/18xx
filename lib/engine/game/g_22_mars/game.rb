@@ -1,0 +1,161 @@
+# frozen_string_literal: true
+
+require_relative '../base'
+require_relative 'meta'
+require_relative 'entities'
+require_relative 'map'
+require_relative 'board'
+require_relative 'cards'
+
+module Engine
+  module Game
+    module G22Mars
+      class Game < Game::Base
+        include_meta(G22Mars::Meta)
+        include Entities
+        include Map
+        include Board
+        include Cards
+
+        GAME_END_CHECK = { bankrupt: :immediate, stock_market: :current_or, fixed_round: :current_or }.freeze
+
+        TRACK_RESTRICTION = :permissive
+
+        BANK_CASH = :unlimited
+        CURRENCY_FORMAT_STR = '%sc'
+
+        STARTING_CASH = { 2 => 350, 3 => 260, 4 => 225 }.freeze
+
+        CERT_LIMIT = 40
+        PLAYER_VALUE_INCLUDES_COMPANIES = false
+
+        CERT_LIMIT_INCLUDES_PRIVATES = false
+
+        STOCKMARKET_COLORS = {
+          par: :gray,
+          multiple_buy: :red,
+          endgame: :green,
+        }.freeze
+
+        EBUY_PRES_SWAP = true
+        MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
+
+        CLOSED_CORP_TOKENS_REMOVED = false
+        CLOSED_CORP_TRAINS_REMOVED = true
+
+        MUST_BUY_TRAIN = :always
+
+        CAPITALIZATION = :incremental
+
+        SELL_AFTER = :any_time
+        SELL_BUY_ORDER = :sell_buy
+        SELL_MOVEMENT = :down_share
+        HOME_TOKEN_TIMING = :float
+
+        CLOSED_CORP_RESERVATIONS_REMOVED = false
+
+        MARKET_SHARE_LIMIT = 80
+
+        COMPANY_CLASS = G22Mars::Company
+
+        MARKET_TEXT = Base::MARKET_TEXT.merge(
+          multiple_buy: 'Can buy two shares in the corporation per turn',
+        )
+
+        MARKET = [
+          %w[90 100 110 120 130 145 160 175 195 215 235 255 275 300e],
+          %w[80 90p 100 110 120 130 145 160 175 195 215 235 255],
+          %w[70 80p 90 100 110 120 130 145 160 175 195 215],
+          %w[60 70p 80 90 100 110 120 130 145 160 175],
+          %w[50 60p 70 80 90 100 110 120 130 145],
+          %w[45 50 55 65 75 85 95 105],
+          %w[40 45 50 55 65 75],
+          %w[35b 40b 45b 50b],
+        ].freeze
+
+        PHASES = [
+          { name: '2', train_limit: 3, tiles: [:yellow], operating_rounds: 2 },
+          { name: '3', on: '3', train_limit: 3, tiles: %i[yellow green], operating_rounds: 2 },
+          { name: '4', on: '4', train_limit: 3, tiles: %i[yellow green], operating_rounds: 2 },
+          { name: '5', on: '5', train_limit: 3, tiles: %i[yellow green brown], operating_rounds: 2 },
+          { name: '7', on: '7', train_limit: 3, tiles: %i[yellow green brown gray], operating_rounds: 2 },
+          { name: '8', on: '8', train_limit: 3, tiles: %i[yellow green brown gray black], operating_rounds: 2 },
+        ].freeze
+
+        TRAINS = [
+          { name: '2', distance: 2, price: 110, rusts_on: '4', num: 6 },
+          { name: '3', distance: 3, price: 180, rusts_on: '5', num: 4 },
+          { name: '4', distance: 4, price: 280, rusts_on: '7', num: 3 },
+          { name: '5', distance: 5, price: 400, rusts_on: '8', num: 3 },
+          { name: '7', distance: 6, price: 520, num: 4 },
+          { name: '8', distance: 6, price: 660, num: 5 },
+          { name: '4R', distance: 4, price: 320, num: 3 },
+        ].freeze
+
+        LAST_OR = 11
+        REVOLT_ROUNDS = (5..8).freeze
+
+        attr_reader :or
+
+        def reduced?
+          @players.size == 2 || (@players.size == 3 && @optional_rules.intersect?(%i[three_regions olympus_mons]))
+        end
+
+        def num_trains(train)
+          return super - 1 if reduced? && %w[2 7 8].include?(train[:name])
+
+          super
+        end
+
+        def setup_preround
+          setup_cards
+        end
+
+        def setup
+          setup_board
+          @or = 0
+          @revolt_round = self.class::REVOLT_ROUNDS.first + (rand % self.class::REVOLT_ROUNDS.size)
+        end
+
+        def init_round
+          G22Mars::Round::PermitPurchase.new(self, [G22Mars::Step::SelectOrDiscard])
+        end
+
+        def new_operating_round(round_num = 1)
+          @or += 1
+          @operating_rounds = 1 if @or == self.class::LAST_OR
+          super
+        end
+
+        def game_end_check_fixed_round?
+          @or == self.class::LAST_OR
+        end
+
+        def next_round!
+          return end_game!(:fixed_round) if game_end_check_fixed_round?
+
+          super
+        end
+
+        def revolt_happened?
+          @revolt_happened
+        end
+
+        def player_value(player)
+          player.bankrupt ? 0 : super
+        end
+
+        def company_header(company)
+          company.revolt? ? 'REVOLT!' : 'PERMIT'
+        end
+
+        def round_description(name, round_number = nil)
+          return 'Permit Purchase Round' if name == 'PermitPurchase'
+          return "Operating Round #{@or}" if name == self.class::OPERATING_ROUND_NAME
+
+          super
+        end
+      end
+    end
+  end
+end
