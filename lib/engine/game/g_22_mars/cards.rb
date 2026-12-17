@@ -1,0 +1,48 @@
+# frozen_string_literal: true
+
+module Engine
+  module Game
+    module G22Mars
+      module Cards
+        attr_reader :opening_permits
+
+        def setup_cards
+          revolts, permits = @companies.partition(&:revolt?)
+          permits.reject! { |card| card.mining? && !mining_areas.key?(card.id) }
+          permits = permits.sort_by { rand }
+          @opening_permits = permits.shift(@players.size)
+          mines, others = permits.partition(&:mining?)
+          remaining = revolts + mines
+          remaining.concat(others.take(@corporations.size - remaining.size))
+          @companies = @opening_permits + remaining
+          remaining.sort_by { rand }.zip(@corporations).each { |card, corp| assign_card!(card, corp) }
+        end
+
+        def take_charter_card!(corporation)
+          card = corporation.companies.first
+          assign_card!(card, corporation.owner) if card
+        end
+
+        def assign_card!(card, owner)
+          card.owner&.companies&.delete(card)
+          owner.companies << card
+          card.owner = owner
+          @log << "#{owner.name} receives #{card.name}"
+          @graph.clear_graph_for_all if card.mining?
+        end
+
+        def companies_to_payout(ignore: [])
+          super.select { |card| card.owned_by_player? || card.owner.floated? }
+        end
+
+        def company_status_str(company)
+          return 'Available after revolt' if company.revolt? && !revolt_happened?
+          return unless company.activated?
+          return "Attached to #{@hyperdrive.id}" if company.id == 'PH' && @hyperdrive
+
+          'Activated'
+        end
+      end
+    end
+  end
+end

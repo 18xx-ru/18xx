@@ -731,7 +731,7 @@ module Engine
         # hotseat games created without the seed field being set
         seed = nil if seed == ''
 
-        @seed = seed || @id.to_s.scan(/\d+/).first.to_i
+        @seed = (seed || @id.to_s.scan(/\d+/).first).to_i
         @rand = @seed % RAND_M
       end
 
