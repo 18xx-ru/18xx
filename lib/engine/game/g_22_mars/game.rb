@@ -126,6 +126,10 @@ module Engine
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
             G22Mars::Step::TradeShares,
+            G22Mars::Step::BuyTrain,
+            Engine::Step::Track,
+            G22Mars::Step::Route,
+            G22Mars::Step::Dividend,
           ], round_num: round_num)
         end
 
@@ -147,6 +151,35 @@ module Engine
 
         def revolt_happened?
           @revolt_happened
+        end
+
+        def must_buy_train?(entity)
+          entity.runnable_trains.empty? && !@depot.empty?
+        end
+
+        def emergency_issuable_bundles(corporation)
+          return [] unless must_buy_train?(corporation)
+
+          needed = @depot.min_depot_price - corporation.cash
+          return [] unless needed.positive?
+
+          issuable_shares(corporation).select { |bundle| bundle.price - bundle.price_per_share < needed }
+        end
+
+        def can_go_bankrupt?(player, corporation)
+          return false unless must_buy_train?(corporation)
+          return false if corporation.cash + player.cash >= @depot.min_depot_price
+          return false unless issuable_shares(corporation).empty?
+
+          player.shares_by_corporation.keys.none? do |corp|
+            bundles_for_corporation(player, corp).any? do |bundle|
+              next false unless can_sell_ceo_share?(bundle)
+              next true if corp != corporation
+
+              remaining = player.percent_of(corp) - bundle.percent
+              remaining.positive? && corp.player_share_holders.all? { |other, pct| other == player || pct <= remaining }
+            end
+          end
         end
 
         def game_end_check_bankrupt?
@@ -173,6 +206,13 @@ module Engine
           return if route.paths.all? { |path| mining_allowed?(route.corporation, path.hex) }
 
           raise GameError, 'A mining permit is required for this route'
+        end
+
+        def route_train_distance(route, train)
+          return super unless hyperdrive?(train)
+          return super unless route&.visited_stops&.any?(&:town?)
+
+          train.distance + 1
         end
 
         def revenue_for(route, stops)
