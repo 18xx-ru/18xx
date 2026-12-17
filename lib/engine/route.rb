@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'game_error'
+require_relative 'part/edge_stop'
 
 module Engine
   class Route

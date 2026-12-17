@@ -7,8 +7,8 @@ module Engine
     include Assignable
 
     attr_accessor :x, :y, :ignore_for_axes, :location_name
-    attr_reader :coordinates, :empty, :layout, :neighbors, :all_neighbors, :tile, :original_tile, :tokens,
-                :column, :row, :hide_location_name
+    attr_reader :coordinates, :empty, :layout, :neighbors, :all_neighbors, :tile, :original_tile, :tokens, :column, :row,
+                :hide_location_name, :edge_links
 
     DIRECTIONS = {
       flat: {
@@ -222,7 +222,18 @@ module Engine
       @tile.exits.include?(dir)
     end
 
+    def connect_edge(edge, other, entry, link)
+      raise GameError, "Occupied edge #{id}:#{edge}" if @neighbors[edge]
+
+      (@entry_edges ||= {})[edge] = entry
+      (@edge_links ||= {})[edge] = link
+      @neighbors[edge] = other
+      @all_neighbors[edge] = other
+    end
+
     def invert(dir)
+      return @entry_edges[dir] if @entry_edges&.key?(dir)
+
       self.class.invert(dir)
     end
 
