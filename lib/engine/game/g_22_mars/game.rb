@@ -6,6 +6,7 @@ require_relative 'entities'
 require_relative 'map'
 require_relative 'board'
 require_relative 'cards'
+require_relative 'finance'
 
 module Engine
   module Game
@@ -16,6 +17,7 @@ module Engine
         include Map
         include Board
         include Cards
+        include Finance
 
         GAME_END_CHECK = { bankrupt: :immediate, stock_market: :current_or, fixed_round: :current_or }.freeze
 
@@ -121,6 +123,12 @@ module Engine
           G22Mars::Round::PermitPurchase.new(self, [G22Mars::Step::SelectOrDiscard])
         end
 
+        def operating_round(round_num)
+          Engine::Round::Operating.new(self, [
+            G22Mars::Step::TradeShares,
+          ], round_num: round_num)
+        end
+
         def new_operating_round(round_num = 1)
           @or += 1
           @operating_rounds = 1 if @or == self.class::LAST_OR
@@ -139,6 +147,21 @@ module Engine
 
         def revolt_happened?
           @revolt_happened
+        end
+
+        def game_end_check_bankrupt?
+          @players.all?(&:bankrupt)
+        end
+
+        def declare_bankrupt(player)
+          @log << "#{player.name} goes bankrupt"
+          player.companies.dup.each(&:close!)
+          controlled = @corporations.select { |corp| corp.owner == player }
+          transfer, close = controlled.partition { |corp| can_sell_ceo_share?(corp.presidents_share.to_bundle) }
+          transfer.each { |corp| sell_shares_and_change_price(ShareBundle.new(player.shares_of(corp).dup)) }
+          player.set_cash(0, @bank)
+          super
+          close.sort_by { |corp| corp == @round.current_entity ? 1 : 0 }.each { |corp| close_corporation(corp) }
         end
 
         def player_value(player)
@@ -176,6 +199,21 @@ module Engine
 
         def revenue_str(route)
           route.visited_stops.map { |stop| stop.is_a?(Part::EdgeStop) ? stop.signature : stop.hex.name }.join('–')
+        end
+
+        def ipo_name(_entity = nil)
+          'Treasury'
+        end
+
+        def price_movement_chart
+          [
+            ['Action', 'Share Price Change'],
+            ['Dividend 0 or withheld', '1 ←'],
+            ['Dividend < 2x share price ', '1 →'],
+            ['Dividend ≥ 2x share price', '2 →'],
+            ['Each share sold', '1 ↓'],
+            ['Fully owned at the end of SR', '1 ↑'],
+          ]
         end
 
         def company_header(company)

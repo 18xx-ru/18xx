@@ -4,8 +4,23 @@ require 'spec_helper'
 
 describe Engine::Game::G22Mars::Game do
   let(:game) { described_class.new(%w[A B C], seed: 1, optional_rules: [:fixed_map]) }
+  let(:step) { Engine::Game::G22Mars::Step }
   let(:corporation) { game.corporation_by_id('SMC') }
   let(:other) { game.corporation_by_id('TRE') }
+
+  def start(corp, price)
+    game.par_corporation(corp, game.stock_market.par_prices.find { |par| par.price == price })
+    game.share_pool.buy_shares(game.players.first, corp.presidents_share)
+    game.place_home_token(corp)
+    game.take_charter_card!(corp)
+  end
+
+  def operate(*steps)
+    round = Engine::Round::Operating.new(game, steps, round_num: 1)
+    game.instance_variable_set(:@round, round)
+    round.setup
+    round
+  end
 
   def station(id, edges, value)
     paths = edges.map { |edge| "path=a:#{edge},b:_0" }
@@ -31,5 +46,18 @@ describe Engine::Game::G22Mars::Game do
     nodes = [left, game.edge_stops.fetch('outpost-C'), right]
     expect(route_for('7', nodes).revenue).to eq(140)
     expect(route_for('8', nodes.reverse).revenue).to eq(170)
+  end
+
+  it 'finishes at the end of the current OR when a share reaches 300c' do
+    start(corporation, 90)
+    start(other, 60)
+    game.stock_market.move(corporation, [0, 12])
+    operate(step::TradeShares)
+    game.stock_market.move_right(corporation)
+    game.process_action(Engine::Action::Pass.new(corporation)).maybe_raise!
+    expect(game.finished).to be_falsey
+    game.process_action(Engine::Action::Pass.new(other)).maybe_raise!
+    expect(game.finished).to be(true)
+    expect(game.game_end_reason).to eq(:stock_market)
   end
 end
