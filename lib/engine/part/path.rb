@@ -172,7 +172,7 @@ module Engine
 
         walk_calls[:not_skipped] += 1
 
-        visited[self] = hex&.edge_links&.[](skip) || true
+        visited[self] = (skip && hex&.edge_links&.[](skip)) || true
         counter[@junction] += 1 if @junction
 
         yield self, visited, counter, converging

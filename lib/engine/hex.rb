@@ -80,6 +80,8 @@ module Engine
       @x, @y, @column, @row = self.class.init_x_y(@coordinates, axes)
       @neighbors = {}
       @all_neighbors = {}
+      @entry_edges = nil
+      @edge_links = nil
       @location_name = location_name
       tile.location_name = location_name
       @hide_location_name = hide_location_name
@@ -232,9 +234,7 @@ module Engine
     end
 
     def invert(dir)
-      return @entry_edges[dir] if @entry_edges&.key?(dir)
-
-      self.class.invert(dir)
+      @entry_edges&.[](dir) || self.class.invert(dir)
     end
 
     def distance(other)

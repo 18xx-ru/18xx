@@ -16,9 +16,12 @@ module Engine
       @routes = opts[:routes] || []
       @connection_hexes = opts[:connection_hexes]
       @strict_connections = opts[:strict_connections]
-      @hexes = opts[:hexes]
-      @revenue = opts[:revenue]
-      @revenue_str = opts[:revenue_str]
+      # Different edge stops can share the same hexes. Recompute submitted routes from their exact endpoints.
+      unless @strict_connections
+        @hexes = opts[:hexes]
+        @revenue = opts[:revenue]
+        @revenue_str = opts[:revenue_str]
+      end
       @subsidy = opts[:subsidy]
       @halts = opts[:halts]
       @abilities = opts[:abilities]
@@ -127,8 +130,7 @@ module Engine
         begin
           new_chains = []
           start_node.each_route_start do |start_path, entry|
-            options = { skip: entry, skip_track: skip_track, stop_at_links: !!@game.edge_stops }
-            start_path.walk(**options) do |current, visited|
+            start_path.walk(skip: entry, skip_track: skip_track, stop_at_links: !!@game.edge_stops) do |current, visited|
               next unless end_node.route_end?(current, visited[current])
 
               paths = visited.keys

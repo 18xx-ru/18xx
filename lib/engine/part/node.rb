@@ -24,6 +24,7 @@ module Engine
         @paths ||= @tile.paths.select { |p| p.nodes.any? { |n| n == self } }
       end
 
+      # An edge stop can start on either side of the board. A regular node has no incoming edge to skip.
       def each_route_start
         paths.each { |path| yield path, nil }
       end
