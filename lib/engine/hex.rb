@@ -224,11 +224,11 @@ module Engine
       @tile.exits.include?(dir)
     end
 
-    def connect_edge(edge, other, entry, link)
+    def connect_edge(edge, other, entry, stop = nil)
       raise GameError, "Occupied edge #{id}:#{edge}" if @neighbors[edge]
 
       (@entry_edges ||= {})[edge] = entry
-      (@edge_links ||= {})[edge] = link
+      (@edge_links ||= {})[edge] = stop if stop
       @neighbors[edge] = other
       @all_neighbors[edge] = other
     end
