@@ -259,7 +259,7 @@ module Engine
       walk_count = @walk_count
 
       walk_corporation = graph.no_blocking? ? nil : corporation
-      visit = lambda do |vp, endpoint|
+      visit = lambda do |visited_paths, endpoint|
         next :abort if @path_walk_timed_out
 
         walk_count += 1
@@ -269,7 +269,7 @@ module Engine
           next :abort
         end
 
-        paths = vp.keys
+        paths = visited_paths.keys
         next if !endpoint && ends_on_bare_track?(paths)
 
         chains = []
@@ -281,7 +281,7 @@ module Engine
 
         paths.each do |path|
           if path.path?
-            if @game.edge_stops && (stop = vp[path]).is_a?(Part::EdgeStop) && stop != node
+            if @game.edge_stops && (stop = visited_paths[path]).is_a?(Part::EdgeStop) && stop != node
               chains << { nodes: [left, stop], paths: chain }
               chain = []
               left = stop
@@ -442,14 +442,14 @@ module Engine
       end
 
       graph.walk_token(node, corporation: walk_corporation, skip_paths: skip_paths, links: true,
-                             revisit: true) do |path, vp|
+                             revisit: true) do |path, visited_paths|
         if @game.edge_stops && path.path?
           path.exits.each do |exit|
             stop = path.hex.edge_links&.[](exit)
-            visit.call(vp, stop) if stop && vp[path] != stop
+            visit.call(visited_paths, stop) if stop && visited_paths[path] != stop
           end
         end
-        visit.call(vp, nil)
+        visit.call(visited_paths, nil)
       end
 
       @walk_count = walk_count
@@ -520,8 +520,7 @@ module Engine
       `next_frame(#{block})`
     end
 
-    if RUBY_ENGINE == 'opal'
-      %x{
+    %x{
       const FRAME_SLICE_MS = #{FRAME_SLICE_SECONDS * 1000};
 
       class Autorouter {
@@ -767,7 +766,6 @@ module Engine
         "use strict";
         requestAnimationFrame(callback);
       }
-      }
-    end
+    }
   end
 end
