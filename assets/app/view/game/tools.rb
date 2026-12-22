@@ -32,7 +32,7 @@ module View
       end
 
       def game_data
-        if @game.active_step&.current_actions&.include?('blind_bid')
+        if @game.round.stock? && @game.active_step&.current_actions&.include?('blind_bid')
           return h(:p, 'Game data will be available after the bids are revealed.')
         end
 
