@@ -24,15 +24,6 @@ module Engine
         @paths ||= @tile.paths.select { |p| p.nodes.any? { |n| n == self } }
       end
 
-      # An edge stop can start on either side of the board. A regular node has no incoming edge to skip.
-      def each_route_start
-        paths.each { |path| yield path, nil }
-      end
-
-      def route_end?(path, _incoming)
-        path.nodes.include?(self)
-      end
-
       def exits
         @exits ||= paths.flat_map(&:exits)
       end
@@ -80,12 +71,11 @@ module Engine
 
         visited[self] = true
 
-        each_route_start do |node_path, entry|
+        paths.each do |node_path|
           next if node_path.track == skip_track
           next if node_path.ignore?
 
           node_path.walk(
-            skip: entry,
             visited: visited_paths,
             skip_paths: skip_paths,
             skip_track: skip_track,

@@ -9,6 +9,7 @@ TEST_CASES = [
    [[0, 'permit', 'Buy or Discard Permit'],
     [5, 'priority', 'Bid for Priority'],
     [44, 'route', ['Run Routes', '!!undefinedundefined']],
+    [175, 'outpost', ['Outpost D', '+10', '!!undefinedundefined']],
     [506, 'military_base', 'Arrange Colonies'],
     [507, 'route_after_bankruptcy', 'Operating Round 11'],
     [nil, 'end', 'Game Over']]],
