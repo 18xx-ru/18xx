@@ -208,14 +208,12 @@ module View
             )
             process_action(action)
           else
-            # If there's a choice of tokens of different types show the selector, otherwise just place
-            if place_token_step.respond_to?(:available_token_slot?) &&
-               !place_token_step.available_token_slot?(entity, @city, @slot_index)
-              return
-            end
+            return if place_token_step.respond_to?(:available_token_slot?) &&
+                      !place_token_step.available_token_slot?(entity, @city, @slot_index)
 
+            # If there's a choice of tokens of different types show the selector, otherwise just place
             next_tokens = place_token_step.available_tokens(entity)
-            if next_tokens.size == 1
+            if next_tokens.size == 1 && place_token_step
               token_owner = @game.token_owner(entity)
               action = Engine::Action::PlaceToken.new(
                 entity,

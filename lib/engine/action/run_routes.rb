@@ -37,7 +37,6 @@ module Engine
             game.phase,
             game.train_by_id(route['train']),
             routes: routes,
-            strict_connections: !!game.edge_stops,
             **opts,
           )
         end

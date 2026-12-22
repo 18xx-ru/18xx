@@ -7,8 +7,8 @@ module Engine
     include Assignable
 
     attr_accessor :x, :y, :ignore_for_axes, :location_name
-    attr_reader :coordinates, :empty, :layout, :neighbors, :all_neighbors, :tile, :original_tile, :tokens, :column, :row,
-                :hide_location_name, :edge_links
+    attr_reader :coordinates, :empty, :layout, :neighbors, :all_neighbors, :tile, :original_tile, :tokens,
+                :column, :row, :hide_location_name
 
     DIRECTIONS = {
       flat: {
@@ -80,8 +80,6 @@ module Engine
       @x, @y, @column, @row = self.class.init_x_y(@coordinates, axes)
       @neighbors = {}
       @all_neighbors = {}
-      @entry_edges = nil
-      @edge_links = nil
       @location_name = location_name
       tile.location_name = location_name
       @hide_location_name = hide_location_name
@@ -224,17 +222,17 @@ module Engine
       @tile.exits.include?(dir)
     end
 
-    def connect_edge(edge, other, entry, stop = nil)
-      raise GameError, "Occupied edge #{id}:#{edge}" if @neighbors[edge]
+    def connect_edge(edge, other)
+      entry = invert(edge)
+      raise GameError, "Occupied edge #{id}:#{edge}" if @all_neighbors[edge]
+      raise GameError, "Occupied edge #{other.id}:#{entry}" if other.all_neighbors[entry]
 
-      (@entry_edges ||= {})[edge] = entry
-      (@edge_links ||= {})[edge] = stop if stop
-      @neighbors[edge] = other
-      @all_neighbors[edge] = other
+      @neighbors[edge] = @all_neighbors[edge] = other
+      other.neighbors[entry] = other.all_neighbors[entry] = self
     end
 
     def invert(dir)
-      @entry_edges&.[](dir) || self.class.invert(dir)
+      self.class.invert(dir)
     end
 
     def distance(other)

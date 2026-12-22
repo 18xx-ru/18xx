@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative '../../part/edge_stop'
-
 module Engine
   module Game
     module G22Mars
@@ -96,11 +94,18 @@ module Engine
 
         def connect_hexes
           super
-          @edge_stops = self.class::WRAP_EXITS.to_h do |label, ends|
-            signature = "outpost-#{label}"
-            anchors = ends.map { |id, edge| [hex_by_id(id), edge] }
-            [signature, Part::EdgeStop.new(signature, anchors, '10')]
+          @edge_stops = {}
+          self.class::WRAP_EXITS.each_with_index do |(label, ends), index|
+            name = "outpost-#{label}"
+            paths = ends.map { |_, edge| "path=a:#{Hex.invert(edge)},b:_0" }
+            tile = Tile.from_code(name, :gray, ['town=revenue:10', *paths].join(';'), preprinted: true)
+            outpost = Hex.new("Z#{index + 1}", layout: layout, tile: tile, location_name: name)
+            outpost.ignore_for_axes = true
+            ends.each { |id, edge| hex_by_id(id).connect_edge(edge, outpost) }
+            @hexes << outpost
+            @edge_stops[name] = tile.towns.first
           end
+          update_cache(:hexes)
         end
 
         def mining_areas

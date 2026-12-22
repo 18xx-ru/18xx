@@ -1675,10 +1675,6 @@ module Engine
         0
       end
 
-      def edge_stops
-        nil
-      end
-
       def route_links(_start_node, _end_node, _corporation)
         []
       end
