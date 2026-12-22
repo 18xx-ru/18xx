@@ -6,7 +6,6 @@ require 'view/game/axis'
 require 'view/game/hex'
 require 'view/game/map_gestures'
 require 'view/game/map_legend'
-require_tree 'view/game/map_layers'
 require 'view/game/sea_crossings'
 require 'view/game/tile_confirmation'
 require 'view/game/tile_selector'
@@ -70,8 +69,7 @@ module View
         routes = @routes
         routes = @historical_routes if routes.none?
 
-        layer_name = @game.class.name.split('::')[-2]
-        layer = MapLayers.const_get(layer_name) if MapLayers.const_defined?(layer_name, false)
+        layer = View::Game.const_get(map_game.map_layer) if map_game.respond_to?(:map_layer)
         @layer_margin = layer ? layer::MARGIN : 0
         @hexes.select! { |hex| layer.draw_hex?(hex) } if layer
         @hexes.map! do |hex|
@@ -184,6 +182,7 @@ module View
 
       def map_size
         padding = (2 * GAP) + @layer_margin
+        padding += FONT_SIZE / 2 if @layer_margin.positive?
         if @layout == :flat
           [((((@cols.size * 1.5) + 0.5) * EDGE_LENGTH) + padding) * map_zoom,
            ((((@rows.size / 2) + 0.5) * SIDE_TO_SIDE) + padding) * map_zoom]

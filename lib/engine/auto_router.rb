@@ -101,7 +101,7 @@ module Engine
         paths = all_paths.reject { |path| shared_track?(path) }
         next if paths.empty?
 
-        if paths.size == 1 && (all_paths.size > 1 || conn[:chain][:nodes].any? { |n| n.is_a?(Part::EdgeStop) })
+        if paths.size == 1 && all_paths.size > 1
           paths[0].edges.each { |edge| check_edge_and_set(bitfield, edge.id, hexside_bits) }
         elsif paths.size == 1 # special case for tiny intra-tile path like in 18NewEngland (issue #6890)
           hexside_left = paths[0].nodes[0].id
@@ -259,7 +259,8 @@ module Engine
       walk_count = @walk_count
 
       walk_corporation = graph.no_blocking? ? nil : corporation
-      visit = lambda do |visited_paths, endpoint|
+      graph.walk_token(node, corporation: walk_corporation, skip_paths: skip_paths, links: true,
+                             revisit: true) do |_, vp|
         next :abort if @path_walk_timed_out
 
         walk_count += 1
@@ -269,28 +270,23 @@ module Engine
           next :abort
         end
 
-        paths = visited_paths.keys
-        next if !endpoint && ends_on_bare_track?(paths)
+        paths = vp.keys
+        next if ends_on_bare_track?(paths)
 
         chains = []
         chain = []
-        left = node if node.is_a?(Part::EdgeStop)
+        left = nil
         right = nil
         last_left = nil
         last_right = nil
 
         paths.each do |path|
           if path.path?
-            if @game.edge_stops && (stop = visited_paths[path]).is_a?(Part::EdgeStop) && stop != node
-              chains << { nodes: [left, stop], paths: chain }
-              chain = []
-              left = stop
-            end
             chain << path
             a, b = path.nodes
             if a || b
               if a && b
-                if a == last_left || b == (last_right || node)
+                if a == last_left || b == last_right
                   left = b
                   right = a
                 else
@@ -324,8 +320,6 @@ module Engine
           end
         end
 
-        chains << { nodes: [left, endpoint], paths: chain } if left && endpoint
-
         # a 1-city Local train will have no chains but will have a left; route.revenue will reject if not valid for game
         if chains.empty?
           next unless left
@@ -357,7 +351,6 @@ module Engine
           id = [path_ids, chain_ids]
         end
 
-        id << chains.flat_map { |c| c[:nodes].grep(Part::EdgeStop).map(&:signature) } if @game.edge_stops
         next if connections[id]
 
         connection = chains.map do |c|
@@ -439,17 +432,6 @@ module Engine
         end
 
         next :abort if path_abort.empty?
-      end
-
-      graph.walk_token(node, corporation: walk_corporation, skip_paths: skip_paths, links: true,
-                             revisit: true) do |path, visited_paths|
-        if @game.edge_stops && path.path?
-          path.exits.each do |exit|
-            stop = path.hex.edge_links&.[](exit)
-            visit.call(visited_paths, stop) if stop && visited_paths[path] != stop
-          end
-        end
-        visit.call(visited_paths, nil)
       end
 
       @walk_count = walk_count

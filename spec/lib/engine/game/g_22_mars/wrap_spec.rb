@@ -26,6 +26,12 @@ describe Engine::Game::G22Mars::Game do
     route
   end
 
+  def submit(saved)
+    action = Engine::Action::RunRoutes.from_h(JSON.parse(JSON.generate(saved)), game)
+    game.preprocess_action(action)
+    action.routes.first
+  end
+
   described_class::WRAP_EXITS.each do |label, ((a, ea), (b, eb))|
     it "connects both ends of #{label} through its own stop" do
       town = game.edge_stops.fetch("outpost-#{label}")
@@ -52,12 +58,13 @@ describe Engine::Game::G22Mars::Game do
       [[left, town, right], [right, town, left]].each do |nodes|
         original = run(nodes, 3)
         saved = Engine::Action::RunRoutes.new(corporation, routes: [original]).to_h
-        loaded = Engine::Action::RunRoutes.from_h(JSON.parse(JSON.generate(saved)), game).routes.first
+        loaded = submit(saved)
         expect(loaded.visited_stops).to contain_exactly(*nodes)
         expect(loaded.paths).to eq(original.paths)
         expect(loaded.revenue).to eq(60)
-        payload = JSON.parse(JSON.generate(saved).gsub(town.signature, 'outpost-unknown'))
-        expect { Engine::Action::RunRoutes.from_h(payload, game).routes.first.visited_stops }.to raise_error(Engine::GameError)
+        payload = JSON.parse(JSON.generate(saved))
+        payload['routes'].first['connections'].first['to'] = 'outpost-unknown'
+        expect { submit(payload) }.to raise_error(Engine::GameError)
       end
     end
   end
@@ -71,15 +78,42 @@ describe Engine::Game::G22Mars::Game do
     original = run([left, right], 2)
     saved = Engine::Action::RunRoutes.new(corporation, routes: [original]).to_h
 
+    corporation.operating_history[[1, 1]] = Engine::OperatingInfo.new([original], nil, original.revenue, [])
     hex.lay(game.tiles.find { |tile| tile.name == 'CC6' })
     previous = Engine::Route.new(
       game, game.phase, original.train, connection_hexes: original.connection_hexes, nodes: original.node_signatures
     )
     expect(previous.visited_stops).to contain_exactly(hex.tile.cities.last, right)
     updated = Engine::Action::RunRoutes.new(corporation, routes: [previous]).to_h
-    expect(Engine::Action::RunRoutes.from_h(updated, game).routes.first.revenue).to eq(previous.revenue)
-    expect { Engine::Action::RunRoutes.from_h(saved, game).routes.first.visited_stops }
-      .to raise_error(Engine::GameError, 'Unknown route connection')
+    expect(submit(updated).revenue).to eq(previous.revenue)
+    expect { submit(saved) }.to raise_error(Engine::GameError, 'Unknown route connection')
+  end
+
+  it 'rejects disconnected segments even when each one is valid alone' do
+    left = station('D5', [2, 3])
+    right = station('D15', [1, 0])
+    left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
+    via_b = run([left, game.edge_stops.fetch('outpost-B'), right], 3)
+    via_c = run([left, game.edge_stops.fetch('outpost-C'), right], 3)
+    saved = Engine::Action::RunRoutes.new(corporation, routes: [via_b]).to_h
+    saved['routes'].first['connections'][1] = via_c.connection_hexes.last
+    expect { submit(saved) }.to raise_error(Engine::GameError, 'Disconnected route segments')
+  end
+
+  it 'reads a previous outpost signature and ignores cached revenue and hexes' do
+    left = station('D5', 2)
+    left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
+    town = game.edge_stops.fetch('outpost-B')
+    original = run([left, town], 2)
+    saved = Engine::Action::RunRoutes.new(corporation, routes: [original]).to_h
+    saved['routes'].first.merge!(
+      'connections' => [{ 'from' => left.signature, 'hexes' => ['D5'], 'to' => 'outpost-B' }],
+      'nodes' => [left.signature, 'outpost-B'], 'revenue' => 999, 'hexes' => ['D15']
+    )
+    loaded = submit(saved)
+    expect(loaded.visited_stops).to contain_exactly(left, town)
+    expect(loaded.hexes).to eq([left.hex, town.hex])
+    expect(loaded.revenue).to eq(40)
   end
 
   it 'can run to an outpost when only one side has laid track' do

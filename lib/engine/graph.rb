@@ -259,7 +259,6 @@ module Engine
       pruner = Pruner.new(roots: tokens, found: paths, corporation: walk_corporation, skip_paths: skip_paths,
                           skip_track: @skip_track, backtracking: @backtracking)
 
-      edge_stops = @game.edge_stops
       tokens.keys.each do |node|
         if routes[:route_train_purchase] && routes_only
           LOGGER.debug do
@@ -288,11 +287,6 @@ module Engine
           hex = path.hex
 
           path.exits.each do |edge|
-            if edge_stops && (stop = hex.edge_links&.[](edge))
-              nodes[stop] = true
-              local_nodes[stop] = true
-              yield stop if block_given?
-            end
             hexes[hex][edge] = true
             hexes[hex.neighbors[edge]][hex.invert(edge)] = true if !@check_regions || !@game.region_border?(hex, edge)
           end
