@@ -158,7 +158,6 @@ module Engine
         walk_calls: Hash.new(0),
         backtracking: false,
         pruner: nil,
-        stop_at_links: false,
         &block
       )
         walk_calls[:all] += 1
@@ -172,7 +171,7 @@ module Engine
 
         walk_calls[:not_skipped] += 1
 
-        visited[self] = (skip && hex&.edge_links&.[](skip)) || true
+        visited[self] = true
         counter[@junction] += 1 if @junction
 
         yield self, visited, counter, converging
@@ -181,7 +180,6 @@ module Engine
           @junction.paths.each do |jp|
             jp.walk(
               jskip: @junction,
-              stop_at_links: stop_at_links,
               visited: visited,
               skip_track: skip_track,
               skip_paths: skip_paths,
@@ -199,14 +197,12 @@ module Engine
           edge_id = edge.id
           edge = edge.num
           next if edge == skip
-          next if stop_at_links && hex.edge_links&.key?(edge)
 
           if backtracking
             hex.paths[edge].reject { |p| visited[p] || skip_paths&.key?(p) }.each do |p|
               next unless lane_match?(@exit_lanes[edge], p.exit_lanes[edge])
 
-              p.walk(stop_at_links: stop_at_links, skip: edge, visited: visited, skip_paths: skip_paths, counter: counter,
-                     skip_track: skip_track,
+              p.walk(skip: edge, visited: visited, skip_paths: skip_paths, counter: counter, skip_track: skip_track,
                      converging: converging || @tile.converging_exit?(edge), walk_calls: walk_calls,
                      backtracking: backtracking, pruner: pruner, &block)
             end
@@ -221,8 +217,7 @@ module Engine
             next unless lane_match?(@exit_lanes[edge], np.exit_lanes[np_edge])
             next if !@ignore_gauge_walk && !tracks_match?(np, dual_ok: true)
 
-            np.walk(stop_at_links: stop_at_links, skip: np_edge, visited: visited, skip_paths: skip_paths, counter: counter,
-                    skip_track: skip_track,
+            np.walk(skip: np_edge, visited: visited, skip_paths: skip_paths, counter: counter, skip_track: skip_track,
                     converging: converging || @tile.converging_exit?(edge), walk_calls: walk_calls,
                     backtracking: backtracking, pruner: pruner, &block)
           end

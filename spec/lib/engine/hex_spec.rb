@@ -17,6 +17,45 @@ module Engine
       end
     end
 
+    describe '#connect_edge' do
+      let(:west) { described_class.new('A1', layout: :flat, tile: Tile.for('6')) }
+      let(:east) { described_class.new('F8', layout: :flat, tile: Tile.for('5')) }
+
+      it 'connects both edges without affecting other neighbors' do
+        west.connect_edge(2, east)
+        expect(west.neighbors.fetch(2)).to equal(east)
+        expect(east.neighbors.fetch(5)).to equal(west)
+        expect(west.all_neighbors.fetch(2)).to equal(east)
+        expect(east.all_neighbors.fetch(5)).to equal(west)
+      end
+
+      it 'joins non-facing edges with ordinary track without adding a stop or revenue' do
+        bend = described_class.new('Z1', layout: :flat, tile: Tile.from_code('bend', :gray, 'path=a:5,b:4'))
+        west.connect_edge(2, bend)
+        east.connect_edge(1, bend)
+
+        train = game.trains.find { |t| t.distance == 2 }
+        train.owner = game.corporations.first
+        left, right = [west, east].map { |hex| hex.tile.cities.first }
+        left.place_token(train.owner, train.owner.tokens.first, free: true, check_tokenable: false)
+        [[left, right], [right, left]].each do |from, to|
+          route = Route.new(game, game.phase, train)
+          route.touch_node(from)
+          route.touch_node(to)
+          expect(route.visited_stops).to contain_exactly(left, right)
+          expect(route.revenue).to eq(40)
+        end
+      end
+
+      it 'does not overwrite an existing neighbor' do
+        west.connect_edge(2, east)
+        other = described_class.new('C1', layout: :flat)
+        expect { other.connect_edge(2, east) }.to raise_error(GameError, /Occupied edge/)
+        expect(other.neighbors).to be_empty
+        expect(west.neighbors.fetch(2)).to equal(east)
+      end
+    end
+
     describe '#lay' do
       let(:green_tile) { game.tile_by_id('15-0') }
       let(:brown_tile) { game.tile_by_id('611-0') }
