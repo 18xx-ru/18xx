@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative 'game_error'
-require_relative 'part/edge_stop'
 
 module Engine
   class Route
@@ -15,13 +14,9 @@ module Engine
 
       @routes = opts[:routes] || []
       @connection_hexes = opts[:connection_hexes]
-      @strict_connections = opts[:strict_connections]
-      # Different edge stops can share the same hexes. Recompute submitted routes from their exact endpoints.
-      unless @strict_connections
-        @hexes = opts[:hexes]
-        @revenue = opts[:revenue]
-        @revenue_str = opts[:revenue_str]
-      end
+      @hexes = opts[:hexes]
+      @revenue = opts[:revenue]
+      @revenue_str = opts[:revenue_str]
       @subsidy = opts[:subsidy]
       @halts = opts[:halts]
       @abilities = opts[:abilities]
@@ -129,9 +124,9 @@ module Engine
       @node_chains[[start_node, end_node]] ||=
         begin
           new_chains = []
-          start_node.each_route_start do |start_path, entry|
-            start_path.walk(skip: entry, skip_track: skip_track, stop_at_links: !!@game.edge_stops) do |current, visited|
-              next unless end_node.route_end?(current, visited[current])
+          start_node.paths.each do |start_path|
+            start_path.walk(skip_track: skip_track) do |current, visited|
+              next unless current.nodes.include?(end_node)
 
               paths = visited.keys
               new_chains << {
@@ -313,12 +308,7 @@ module Engine
         cpaths = c[:chain][:paths]
         next if cpaths.empty?
 
-        forward = if c[:left].is_a?(Part::EdgeStop) || c[:right].is_a?(Part::EdgeStop)
-                    c[:chain][:nodes].first == c[:left]
-                  else
-                    cpaths[0].nodes.include?(c[:left])
-                  end
-        forward ? cpaths : cpaths.reverse
+        cpaths[0].nodes.include?(c[:left]) ? cpaths : cpaths.reverse
       end.compact
     end
 
@@ -456,13 +446,8 @@ module Engine
         used.concat(segment[:chain][:paths])
       end
 
-      # An upgrade can renumber a city between runs. Rebuild the saved endpoints before resubmitting.
-      @connection_hexes = nil if @game.edge_stops && !@strict_connections
       @node_signatures = nil
       @connection_data
-    rescue GameError
-      @connection_data = nil
-      raise
     end
 
     private
@@ -512,16 +497,9 @@ module Engine
           found = (get_node_chains(from, to) + get_node_chains(to, from)).find do |ch|
             ch[:id] == saved['hexes'] && !ch[:paths].intersect?(used)
           end
-          if found && @game.edge_stops && previous && previous[:right] != from
-            raise GameError, 'Disconnected route segments' if @strict_connections
-
-            return
-          end
           return segment(found, left: from) if found
         end
       end
-
-      raise GameError, 'Unknown route connection' if @strict_connections
 
       candidates = find_matching_chains(hex_ids).reject { |chain| chain[:paths].intersect?(used) }
       if previous
@@ -560,8 +538,6 @@ module Engine
 
     def node_by_signature(signature)
       return unless signature
-
-      return @game.edge_stops[signature] if @game.edge_stops&.key?(signature)
 
       hex_id = signature.sub(/-\d+\z/, '')
       index = signature[/\d+\z/].to_i

@@ -305,6 +305,47 @@ module Engine
           player.bankrupt ? 0 : super
         end
 
+        def preprocess_action(action)
+          return unless action.is_a?(Action::RunRoutes)
+
+          routes = []
+          action.routes.each do |route|
+            connections = route.connection_hexes.map { |connection| restore_outpost(connection) }
+            routes << Route.new(self, @phase, route.train, routes: routes, connection_hexes: connections)
+          end
+          routes.each_with_index do |route, index|
+            submitted = route.connection_hexes
+            raise GameError, 'Unknown route connection' if route.connection_data.empty?
+            unless route.connection_data.each_cons(2).all? { |a, b| a[:right] == b[:left] }
+              raise GameError, 'Disconnected route segments'
+            end
+
+            route.clear_cache!(all: true)
+            next if route.connection_hexes == submitted
+
+            history = action.entity.operating_history
+            previous = history[history.keys.max]&.routes&.[](route.train)
+            next if previous == submitted && action.routes[index].node_signatures == route.node_signatures
+
+            raise GameError, 'Unknown route connection'
+          end
+          action.routes.replace(routes)
+        end
+
+        def restore_outpost(connection)
+          raise GameError, 'Unknown route connection' if !connection.is_a?(Hash) || !connection['hexes'].is_a?(Array)
+
+          from = @edge_stops[connection['from']]
+          to = @edge_stops[connection['to']]
+          return connection if !from && !to
+
+          {
+            'from' => from&.signature || connection['from'],
+            'hexes' => [from&.hex&.id, *connection['hexes'], to&.hex&.id].compact,
+            'to' => to&.signature || connection['to'],
+          }
+        end
+
         def check_other(route)
           return if @loading
           return if route.paths.all? { |path| mining_allowed?(route.corporation, path.hex) }
@@ -344,8 +385,12 @@ module Engine
           value
         end
 
+        def map_layer
+          'G22Mars::Outposts'
+        end
+
         def revenue_str(route)
-          route.visited_stops.map { |stop| stop.is_a?(Part::EdgeStop) ? stop.signature : stop.hex.name }.join('–')
+          route.visited_stops.map { |stop| @edge_stops.key(stop) || stop.hex.name }.join('–')
         end
 
         def ipo_name(_entity = nil)
