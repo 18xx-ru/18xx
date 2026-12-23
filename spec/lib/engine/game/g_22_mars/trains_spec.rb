@@ -175,6 +175,21 @@ describe Engine::Game::G22Mars::Game do
     expect(corporation.cash).to eq(69)
   end
 
+  it 'requires a legal share sale even when it cannot cover the cost of a train' do
+    corporation.set_cash(0, game.bank)
+    ceo.set_cash(0, game.bank)
+    corporation.ipo_shares.each { |share| share.transfer(game.share_pool) }
+    share = other.ipo_shares.first
+    share.transfer(ceo)
+    step = train_round
+
+    expect(step.current_actions).not_to include('bankrupt')
+    expect(game.can_go_bankrupt?(ceo, corporation)).to be(false)
+    sell(ceo, share)
+    expect(step.current_actions).to include('bankrupt')
+    expect(game.can_go_bankrupt?(ceo, corporation)).to be(true)
+  end
+
   it 'leaves a bankrupt corporation’s colonies in place and discards all of its shares' do
     corporation.set_cash(0, game.bank)
     ceo.set_cash(0, game.bank)
