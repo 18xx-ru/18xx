@@ -2,6 +2,7 @@
 
 require 'view/game/runnable'
 require 'view/game/part/track'
+require 'view/game/titles/g_22_mars/alternative_region'
 
 module View
   module Game
@@ -16,15 +17,17 @@ module View
         needs :start_pos
 
         def self.draw_hex?(hex)
-          hex.original_tile.color != :gray
+          !%i[gray red].include?(hex.original_tile.color)
         end
 
         def render
-          children = @game.hexes.reject { |hex| hex.ignore_for_axes || self.class.draw_hex?(hex) }.map do |hex|
+          frame = @game.hexes.select { |hex| !hex.ignore_for_axes && hex.original_tile.color == :gray }
+          children = frame.map do |hex|
             x, y = Hex.coordinates(hex, @start_pos)
             track = h(Part::Track, tile: hex.tile, routes: @routes, region_use: Hash.new(0))
             h(:g, { attrs: { transform: "translate(#{x} #{y})", fill: 'none' } }, track.flatten)
           end
+          children << h(AlternativeRegion, game: @game, routes: @routes, start_pos: @start_pos) if @game.reduced?
           @game.class::WRAP_EXITS.each do |label, ends|
             stop = @game.edge_stops.fetch("outpost-#{label}")
             indexes = ends.map do |_, edge|
