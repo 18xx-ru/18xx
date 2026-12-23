@@ -32,11 +32,11 @@ describe Engine::Game::G22Mars::Game do
     action.routes.first
   end
 
-  described_class::EDGE_CONNECTIONS.each do |id, connection|
+  described_class::VIRTUAL_HEXES.each do |id, config|
     it "connects both ends of #{id} through its own stop" do
-      town = game.edge_stops.fetch(connection[:town][:name])
+      town = game.edge_stops.fetch(described_class::LOCATION_NAMES.fetch(id))
       expect(town.hex.id).to eq(id)
-      left, right = connection[:edges].map { |hex, edge| station(hex, edge) }
+      left, right = config[:neighbors].map { |edge, hex| station(hex, Engine::Hex.invert(edge)) }
       left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
       [[left, town, right], [right, town, left]].each do |nodes|
         route = run(nodes, 3)
