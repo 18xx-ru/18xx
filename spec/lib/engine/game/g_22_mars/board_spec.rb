@@ -137,6 +137,14 @@ describe Engine::Game::G22Mars::Game do
     expect(hex.tile.cities.first).to be_tokened_by(corporation)
   end
 
+  it 'keeps the amusement park out of normal upgrades even when green tiles are available' do
+    start(corporation)
+    game.phase.next! until game.phase.tiles.include?(:green)
+    track = operate(step::Track).active_step
+    town = game.hex_by_id('D7')
+    expect(track.potential_tiles(corporation, town).map(&:name)).not_to include('AAP')
+  end
+
   it 'uses the amusement park as a free extra lay in the yellow phase' do
     start(corporation)
     park = game.company_by_id('AAP')

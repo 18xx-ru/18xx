@@ -140,8 +140,7 @@ module Engine
             @relocated_corporation = token.corporation
             @vacated_home = token.city
           end
-          token.remove!
-          city.place_token(token.corporation, token, free: true, check_tokenable: false)
+          token.move!(city)
           card.close!
           @graph.clear_graph_for_all
         end

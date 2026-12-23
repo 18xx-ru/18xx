@@ -8,12 +8,7 @@ module Engine
       module Step
         class BuyTrain < Engine::Step::BuyTrain
           def actions(entity)
-            if entity == current_entity.owner
-              return can_ebuy_sell_shares?(current_entity) ? ['sell_shares'] : []
-            end
-
-            return [] unless entity == current_entity
-            return super unless must_buy_train?(entity)
+            return super if entity != current_entity || !must_buy_train?(entity)
 
             actions = ['buy_train']
             actions << 'sell_shares' if must_issue_before_ebuy?(entity)
@@ -73,7 +68,7 @@ module Engine
           end
 
           def president_may_contribute?(entity, _shell = nil)
-            must_buy_train?(entity) && entity.cash < @depot.min_depot_price && !must_issue_before_ebuy?(entity)
+            super && ebuy_president_can_contribute?(entity)
           end
 
           def can_ebuy_sell_shares?(entity)
@@ -89,7 +84,7 @@ module Engine
             return issuable_shares(entity).include?(bundle) if entity == current_entity
             return false if entity != current_entity.owner || !can_ebuy_sell_shares?(current_entity)
 
-            @game.can_sell_ceo_share?(bundle) && super
+            @game.can_dump?(entity, bundle) && super
           end
 
           def process_sell_shares(action)
