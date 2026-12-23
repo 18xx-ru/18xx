@@ -11,12 +11,14 @@ describe View::Game::G22Mars::AlternativeRegion do
   let(:route) { instance_double(Engine::Route, paths: paths) }
   let(:component) { described_class.new(nil, game: game, routes: [route], start_pos: [1, 1]) }
   let(:region) { component.render }
-  let(:labels) { region.last.select { |tag, _| tag == :text }.map(&:last) }
-  let(:lines) { region.last.filter_map { |tag, props| props[:attrs] if tag == :path } }
+  let(:parts) { Hash.new { |hash, tag| hash[tag] = [] } }
 
   before do
     allow(component).to receive(:route_prop).with(0, :color).and_return('blue')
-    allow(component).to receive(:h) { |tag, props = {}, children = nil| [tag, props, children] }
+    allow(component).to receive(:h) do |tag, props = {}, children = nil|
+      parts[tag] << props
+      [tag, props, children]
+    end
   end
 
   context 'with Olympus Mons' do
@@ -24,10 +26,12 @@ describe View::Game::G22Mars::AlternativeRegion do
     let(:entries) { %w[I12] }
 
     it 'highlights only the used entrance and selects a single terminal stop' do
-      expect(labels).to eq(['Olympus Mons', '0c'])
-      expect(lines.count { |line| line[:transform] }).to eq(18)
-      expect(lines.count { |line| line[:fill] == 'blue' }).to eq(1)
-      expect(lines.none? { |line| line[:stroke] == 'blue' }).to be(true)
+      region
+      expect(parts[View::Game::Part::LocationName].first[:tile]).to eq(stop.tile)
+      expect(parts[View::Game::Part::SingleRevenue].first).to include(revenue: 0, force: true)
+      arrows = parts[View::Game::Part::TrackOffboard]
+      expect(arrows.size).to eq(18)
+      expect(arrows.select { |arrow| arrow[:color] == 'blue' }.map { |arrow| arrow[:path] }).to eq(paths)
       expect(component).to receive(:touch_node).with(stop)
       region[1][:on][:click].call
     end
@@ -38,8 +42,9 @@ describe View::Game::G22Mars::AlternativeRegion do
     let(:entries) { %w[I12 G14] }
 
     it 'draws both legs of a through route to a single town' do
-      expect(labels).to eq(['Red Desert', '10c'])
-      expect(lines.count { |line| line[:stroke] == 'blue' }).to eq(2)
+      region
+      expect(parts[View::Game::Part::SingleRevenue].first).to include(revenue: 10)
+      expect(parts[:path].count { |line| line[:attrs][:stroke] == 'blue' }).to eq(2)
       expect(component).to receive(:touch_node).with(stop)
       region[1][:on][:click].call
     end
