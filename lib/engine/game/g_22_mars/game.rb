@@ -257,7 +257,7 @@ module Engine
 
           player.shares_by_corporation.keys.none? do |corp|
             bundles_for_corporation(player, corp).any? do |bundle|
-              next false unless can_sell_ceo_share?(bundle)
+              next false unless can_dump?(player, bundle)
               next true if corp != corporation
 
               remaining = player.percent_of(corp) - bundle.percent
