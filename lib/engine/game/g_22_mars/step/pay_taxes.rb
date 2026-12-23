@@ -44,7 +44,7 @@ module Engine
           def sellable_bundle?(bundle)
             return false if bundle.partial? || bundle.share_price
 
-            @game.can_sell_ceo_share?(bundle) && @game.share_pool.fit_in_bank?(bundle)
+            @game.can_dump?(bundle.owner, bundle) && super
           end
 
           def process_sell_shares(action)
