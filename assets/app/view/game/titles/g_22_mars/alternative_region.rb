@@ -2,6 +2,9 @@
 
 require 'lib/hex'
 require 'lib/settings'
+require 'view/game/part/location_name'
+require 'view/game/part/single_revenue'
+require 'view/game/part/track'
 require 'view/game/runnable'
 
 module View
@@ -18,7 +21,7 @@ module View
           center, *outer = @game.class::REGIONS.last.map { |id| @game.hex_by_id(id) }
           stop = center.tile.nodes.first
           cx, cy = Hex.coordinates(center, @start_pos)
-          shapes = [terrain(0, 0)]
+          shapes = []
           entries = []
           active = []
           outer.each do |hex|
@@ -27,45 +30,48 @@ module View
             y -= cy
             shapes << terrain(x, y)
             hex.tile.paths.each do |path|
-              edge = path.exits.find { |exit| hex.neighbors[exit] != center }
               index = @routes.index { |route| route.paths.include?(path) }
               color = index && route_prop(index, :color)
-              entry = stop.offboard? ? arrow(x, y, edge, color) : track(x, y, edge, color)
+              entry = if stop.offboard?
+                        arrow(x, y, path, stop, color)
+                      else
+                        track(x, y, path.exits.first, color)
+                      end
               (index ? active : entries) << entry
             end
           end
           shapes.concat(entries).concat(active)
-          shapes.concat(mountain) if stop.offboard?
-          shapes.concat(label(center.location_name, @game.format_currency(stop.max_revenue), stop.offboard?))
+          shapes << terrain(0, 0, border: !stop.offboard?)
+          shapes << h(:g, { attrs: { transform: 'scale(1.5) translate(0 -14)' } }, [
+            h(Part::LocationName, tile: center.tile, region_use: Hash.new(0)),
+            h(Part::SingleRevenue, revenue: stop.max_revenue, force: true, transform: 'translate(0 32)'),
+          ])
           attrs = {
             id: 'alternative-region',
             transform: "translate(#{cx} #{cy})",
             cursor: @selected_route ? 'pointer' : 'default',
             'text-anchor': 'middle',
-            'font-weight': 700,
           }
           h(:g, { attrs: attrs, on: { click: -> { touch_node(stop) } } }, shapes)
         end
 
         private
 
-        def terrain(x, y)
+        def terrain(x, y, border: false)
           h(:polygon, attrs: {
               points: Lib::Hex::POINTS,
               transform: "translate(#{x} #{y})",
               fill: '#9a492b',
-              stroke: '#9a492b',
+              stroke: border ? '#ffe1c1' : '#9a492b',
+              'stroke-width': border ? 3 : 1,
             })
         end
 
-        def arrow(x, y, edge, color)
-          h(:path, attrs: {
-              transform: "translate(#{x} #{y}) rotate(#{edge * 60})",
-              d: color ? 'M -15 86 H 15 L 0 42 Z' : 'M -9 86 H 9 L 0 59 Z',
-              fill: color || '#31170f',
-              stroke: color ? 'white' : 'none',
-              'stroke-width': 3,
-            })
+        def arrow(x, y, path, stop, color)
+          arrow = h(Part::TrackOffboard, path: path, offboard: stop, region_use: Hash.new(0),
+                                         border_props: Part::Track::BORDER_PROPS[path.track],
+                                         color: color || 'black', width: color ? 16 : Part::Track::TRACK[path.track][:width])
+          h(:g, { attrs: { transform: "translate(#{x} #{y})" } }, arrow)
         end
 
         def track(x, y, edge, color)
@@ -74,41 +80,6 @@ module View
           dy = Math.cos(angle)
           d = "M #{x + (dx * 87)} #{y + (dy * 87)} Q #{x} #{y} 0 0"
           h(:path, attrs: { d: d, fill: 'none', stroke: color || '#ffe1c1', 'stroke-width': color ? 11 : 5 })
-        end
-
-        def mountain
-          [
-            h(:path, attrs: { d: 'M -150 5 L -38 -125 L 26 -49 L 65 -83 L 151 5 Z', fill: '#7c371f' }),
-            h(:path, attrs: { d: 'M -150 5 L -38 -125 L -71 -30 L -40 -42 L -88 5 Z', fill: '#c96c40' }),
-            h(:path, attrs: {
-                d: 'M -150 5 L -38 -125 L 72 5 M 26 -49 L 65 -83 L 151 5 M -92 -62 L -64 -70 L -42 -49 L -20 -67 L 17 -60',
-                fill: 'none',
-                stroke: '#fff2dc',
-                'stroke-width': 9,
-                'stroke-linecap': 'round',
-                'stroke-linejoin': 'round',
-              }),
-          ]
-        end
-
-        def label(name, revenue, terminal)
-          y = terminal ? 56 : -6
-          items = []
-          unless terminal
-            items << h(:rect, attrs: {
-                         x: -95,
-                         y: -46,
-                         width: 190,
-                         height: 92,
-                         rx: 46,
-                         fill: '#592918',
-                         stroke: '#ffe1c1',
-                         'stroke-width': 4,
-                       })
-          end
-          items << h(:text, { attrs: { y: y, fill: 'white', 'font-size': 30 } }, name)
-          items << h(:text, { attrs: { y: y + 37, fill: '#ffe1c1', 'font-size': 28 } }, revenue)
-          items
         end
       end
     end
