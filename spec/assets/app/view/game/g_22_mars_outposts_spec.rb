@@ -10,6 +10,25 @@ describe View::Game::G22Mars::Outposts do
   let(:route) { instance_double(Engine::Route, paths: town.paths, paths_for: town.paths) }
   let(:component) { described_class.new(nil, game: game, routes: [route], start_pos: [1, 1]) }
 
+  it 'aligns the lettered outposts in two matching rows' do
+    map = described_class.new(nil, game: game, routes: [], start_pos: [1, 1])
+    allow(map).to receive(:h) { |tag, props = {}, children = nil| [tag, props, children] }
+    rows = Hash.new { |hash, y| hash[y] = {} }
+    map.render.last.each do |_, props, shapes|
+      next unless props[:on]
+
+      label = shapes.last.last
+      next if label.to_i.positive?
+
+      x, y = props[:attrs][:transform].scan(/-?[\d.]+/).map(&:to_f)
+      circle = shapes[-2][1][:attrs]
+      rows[(y + circle[:cy]).round(1)][label] = x + circle[:cx]
+    end
+    expect(rows.size).to eq(2)
+    expect(rows.values.first.keys).to match_array(('A'..'J').to_a)
+    expect(rows.values.first).to eq(rows.values.last)
+  end
+
   it 'draws each outpost path at one end and pays a through route once' do
     tracks = []
     labels = []
