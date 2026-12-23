@@ -39,11 +39,9 @@ module Engine
           endgame: :green,
         }.freeze
 
-        EBUY_PRES_SWAP = true
         MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
 
         CLOSED_CORP_TOKENS_REMOVED = false
-        CLOSED_CORP_TRAINS_REMOVED = true
 
         MUST_BUY_TRAIN = :always
 
@@ -276,7 +274,7 @@ module Engine
           @log << "#{player.name} goes bankrupt"
           player.companies.dup.each(&:close!)
           controlled = @corporations.select { |corp| corp.owner == player }
-          transfer, close = controlled.partition { |corp| can_sell_ceo_share?(corp.presidents_share.to_bundle) }
+          transfer, close = controlled.partition { |corp| can_dump?(player, corp.presidents_share.to_bundle) }
           transfer.each { |corp| sell_shares_and_change_price(ShareBundle.new(player.shares_of(corp).dup)) }
           player.set_cash(0, @bank)
           super

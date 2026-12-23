@@ -6,7 +6,10 @@ module Engine
       module Board
         COLONIES = %i[normal miner tourist convict].freeze
 
+        attr_reader :edge_stops
+
         def setup_board
+          @edge_stops = @virtual_hexes.to_h { |hex| [hex.location_name, hex.tile.towns.first] }.compact
           @corporations.each do |corporation|
             corporation.tokens.each_with_index do |token, index|
               next if index.zero?
@@ -68,7 +71,7 @@ module Engine
             return @optional_rules.include?(:olympus_mons) ? 'Olympus Mons' : 'Red Desert'
           end
 
-          super(board_coordinates.key(coord))
+          super(self.class::VIRTUAL_HEXES.key?(coord) ? coord : board_coordinates.key(coord))
         end
 
         def mining_areas
