@@ -32,11 +32,11 @@ describe Engine::Game::G22Mars::Game do
     action.routes.first
   end
 
-  described_class::WRAP_EXITS.each do |label, ((a, ea), (b, eb))|
-    it "connects both ends of #{label} through its own stop" do
-      town = game.edge_stops.fetch("outpost-#{label}")
-      left = station(a, ea)
-      right = station(b, eb)
+  described_class::EDGE_CONNECTIONS.each do |id, connection|
+    it "connects both ends of #{id} through its own stop" do
+      town = game.edge_stops.fetch(connection[:town][:name])
+      expect(town.hex.id).to eq(id)
+      left, right = connection[:edges].map { |hex, edge| station(hex, edge) }
       left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
       [[left, town, right], [right, town, left]].each do |nodes|
         route = run(nodes, 3)
