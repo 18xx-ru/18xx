@@ -21,10 +21,7 @@ module Engine
           def actions(entity)
             return [] unless entity == current_entity
 
-            can_sell = entity.shares_by_corporation.keys.any? do |corp|
-              @game.bundles_for_corporation(entity, corp).any? { |bundle| can_sell?(entity, bundle) }
-            end
-            can_sell ? ['sell_shares'] : ['bankrupt']
+            @game.can_sell_any?(entity, self) ? ['sell_shares'] : ['bankrupt']
           end
 
           def description
