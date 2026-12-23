@@ -39,11 +39,9 @@ module Engine
           endgame: :green,
         }.freeze
 
-        EBUY_PRES_SWAP = true
         MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
 
         CLOSED_CORP_TOKENS_REMOVED = false
-        CLOSED_CORP_TRAINS_REMOVED = true
 
         MUST_BUY_TRAIN = :always
 
