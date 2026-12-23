@@ -18,6 +18,20 @@ module View
         class HalfTrack < Part::Track
           needs :path
           needs :route_index
+          needs :extension
+
+          def render
+            track = super
+            return track unless @extension
+
+            gauge = @path.track
+            border = BORDER_PROPS[gauge]
+            width = width_for_index(@path, @route_index, { @path => [@route_index] })
+            track.unshift(h(:line, attrs: @extension.merge(stroke: border[:color], 'stroke-width': width + border[:width])))
+            track << h(:line, attrs: @extension.merge(stroke: value_for_index(@route_index, :color, gauge),
+                                                      'stroke-width': width,
+                                                      'stroke-dasharray': value_for_index(@route_index, :dash, gauge)))
+          end
 
           private
 
@@ -34,7 +48,9 @@ module View
         end
 
         def render
-          frame = @game.hexes.select { |hex| !hex.ignore_for_axes && hex.original_tile.color == :gray }
+          board = @game.hexes.reject(&:ignore_for_axes)
+          @top, @bottom = board.map(&:y).minmax
+          frame = board.select { |hex| hex.original_tile.color == :gray }
           children = frame.map do |hex|
             x, y = Hex.coordinates(hex, @start_pos)
             track = h(Part::Track, tile: hex.tile, routes: @routes, region_use: Hash.new(0))
@@ -64,7 +80,15 @@ module View
           tile = town.tile
           edges = normalized_edges(tile.preferred_city_town_edges[town], town.exits)
           _, ax, ay = town_position(tile, town, edges).first
-          track = h(HalfTrack, tile: tile, routes: @routes, region_use: Hash.new(0), path: path, route_index: route_index)
+          side = label.to_i.positive?
+          unless side
+            row = dy.negative? ? @top - 2 : @bottom + 2
+            offset = (row - hex.y - dy) * Hex::LAYOUT[hex.layout].last
+            extension = { x1: ax, x2: ax, y1: ay + (dy.negative? ? 2 : -2), y2: offset } unless offset.zero?
+            ay = offset
+          end
+          track = h(HalfTrack, tile: tile, routes: @routes, region_use: Hash.new(0), path: path,
+                               route_index: route_index, extension: extension)
           color = route_index ? route_prop(route_index, :color) : 'currentColor'
           fill = route_index ? 'black' : 'white'
           circle = { cx: ax, cy: ay, r: 19, stroke: color, 'stroke-width': route_index ? 6 : 2, fill: fill }
@@ -78,7 +102,7 @@ module View
           if paying
             bx = ax
             by = ay
-            if label.to_i.positive?
+            if side
               bx += dx * 52
             else
               by += dy.negative? ? -42 : 42
