@@ -12,6 +12,7 @@ describe Engine::Game::VirtualHexes do
       include Engine::Game::VirtualHexes
 
       const_set(:VIRTUAL_HEXES, config)
+      const_set(:LOCATION_NAMES, { 'Z1' => 'Pass', 'Z3' => 'Pass' })
     end.new(%w[A B C])
   end
   let(:link) { game.hex_by_id('Z1') }
@@ -72,6 +73,12 @@ describe Engine::Game::VirtualHexes do
 
   context 'with a city' do
     let(:tile) { 'city=revenue:30,slots:2;path=a:5,b:_0;path=a:1,b:_0' }
+
+    it 'keeps separate city IDs when locations have the same display name' do
+      links['Z3'] = { tile: tile, neighbors: {} }
+      cities = %w[Z1 Z3].map { |id| game.hex_by_id(id).tile.cities.first }
+      cities.each { |city| expect(game.city_by_id(city.id)).to equal(city) }
+    end
 
     it 'registers the city, its slots and revenue like any other city' do
       route = run(3)
