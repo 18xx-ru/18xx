@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-require_relative '../edge_connections'
+require_relative '../virtual_hexes'
 
 module Engine
   module Game
     module G22Mars
       module Map
-        include EdgeConnections
+        include VirtualHexes
 
         TILES = {
           '3' => 2,
@@ -240,27 +240,45 @@ module Engine
         LOCATION_NAMES = {
           'D13' => 'Mining Area Gamma',
           'H15' => 'Mining Area Alpha',
+          'Z1' => 'outpost-A',
+          'Z2' => 'outpost-B',
+          'Z3' => 'outpost-C',
+          'Z4' => 'outpost-D',
+          'Z5' => 'outpost-E',
+          'Z6' => 'outpost-F',
+          'Z7' => 'outpost-G',
+          'Z8' => 'outpost-H',
+          'Z9' => 'outpost-I',
+          'Z10' => 'outpost-J',
+          'Z11' => 'outpost-4',
+          'Z12' => 'outpost-3',
+          'Z13' => 'outpost-2',
+          'Z14' => 'outpost-1',
+          'Z15' => 'outpost-8',
+          'Z16' => 'outpost-7',
+          'Z17' => 'outpost-6',
+          'Z18' => 'outpost-5',
         }.freeze
 
-        EDGE_CONNECTIONS = {
-          'Z1' => { edges: { 'C6' => 3, 'C14' => 0 }, town: { name: 'outpost-A', revenue: 10 } },
-          'Z2' => { edges: { 'D5' => 2, 'D15' => 1 }, town: { name: 'outpost-B', revenue: 10 } },
-          'Z3' => { edges: { 'D5' => 3, 'D15' => 0 }, town: { name: 'outpost-C', revenue: 10 } },
-          'Z4' => { edges: { 'D5' => 4, 'D15' => 5 }, town: { name: 'outpost-D', revenue: 10 } },
-          'Z5' => { edges: { 'E6' => 3, 'E14' => 0 }, town: { name: 'outpost-E', revenue: 10 } },
-          'Z6' => { edges: { 'G6' => 3, 'G14' => 0 }, town: { name: 'outpost-F', revenue: 10 } },
-          'Z7' => { edges: { 'H5' => 2, 'H15' => 1 }, town: { name: 'outpost-G', revenue: 10 } },
-          'Z8' => { edges: { 'H5' => 3, 'H15' => 0 }, town: { name: 'outpost-H', revenue: 10 } },
-          'Z9' => { edges: { 'H5' => 4, 'H15' => 5 }, town: { name: 'outpost-I', revenue: 10 } },
-          'Z10' => { edges: { 'I6' => 3, 'I14' => 0 }, town: { name: 'outpost-J', revenue: 10 } },
-          'Z11' => { edges: { 'C8' => 1, 'I8' => 5 }, town: { name: 'outpost-4', revenue: 10 } },
-          'Z12' => { edges: { 'C8' => 2, 'I8' => 4 }, town: { name: 'outpost-3', revenue: 10 } },
-          'Z13' => { edges: { 'C6' => 1, 'I6' => 5 }, town: { name: 'outpost-2', revenue: 10 } },
-          'Z14' => { edges: { 'C6' => 2, 'I6' => 4 }, town: { name: 'outpost-1', revenue: 10 } },
-          'Z15' => { edges: { 'C14' => 1, 'I14' => 5 }, town: { name: 'outpost-8', revenue: 10 } },
-          'Z16' => { edges: { 'C14' => 2, 'I14' => 4 }, town: { name: 'outpost-7', revenue: 10 } },
-          'Z17' => { edges: { 'C12' => 1, 'I12' => 5 }, town: { name: 'outpost-6', revenue: 10 } },
-          'Z18' => { edges: { 'C12' => 2, 'I12' => 4 }, town: { name: 'outpost-5', revenue: 10 } },
+        VIRTUAL_HEXES = {
+          'Z1' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'C6', 3 => 'C14' } },
+          'Z2' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:4,b:_0', neighbors: { 5 => 'D5', 4 => 'D15' } },
+          'Z3' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'D5', 3 => 'D15' } },
+          'Z4' => { tile: 'town=revenue:10;path=a:1,b:_0;path=a:2,b:_0', neighbors: { 1 => 'D5', 2 => 'D15' } },
+          'Z5' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'E6', 3 => 'E14' } },
+          'Z6' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'G6', 3 => 'G14' } },
+          'Z7' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:4,b:_0', neighbors: { 5 => 'H5', 4 => 'H15' } },
+          'Z8' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'H5', 3 => 'H15' } },
+          'Z9' => { tile: 'town=revenue:10;path=a:1,b:_0;path=a:2,b:_0', neighbors: { 1 => 'H5', 2 => 'H15' } },
+          'Z10' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'I6', 3 => 'I14' } },
+          'Z11' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C8', 2 => 'I8' } },
+          'Z12' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C8', 1 => 'I8' } },
+          'Z13' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C6', 2 => 'I6' } },
+          'Z14' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C6', 1 => 'I6' } },
+          'Z15' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C14', 2 => 'I14' } },
+          'Z16' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C14', 1 => 'I14' } },
+          'Z17' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C12', 2 => 'I12' } },
+          'Z18' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C12', 1 => 'I12' } },
         }.freeze
 
         HEXES = {
