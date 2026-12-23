@@ -84,8 +84,9 @@ module View
           unless side
             row = dy.negative? ? @top - 2 : @bottom + 2
             offset = (row - hex.y - dy) * Hex::LAYOUT[hex.layout].last
-            extension = { x1: ax, x2: ax, y1: ay + (dy.negative? ? 2 : -2), y2: offset } unless offset.zero?
-            ay = offset
+            inset = dy.negative? ? 18 : -18
+            extension = { x1: ax, x2: ax, y1: ay + (dy.negative? ? 2 : -2), y2: offset + inset } unless offset.zero?
+            ay = offset + inset
           end
           track = h(HalfTrack, tile: tile, routes: @routes, region_use: Hash.new(0), path: path,
                                route_index: route_index, extension: extension)
