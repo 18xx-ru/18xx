@@ -1,9 +1,13 @@
 # frozen_string_literal: true
 
+require_relative '../edge_connections'
+
 module Engine
   module Game
     module G22Mars
       module Map
+        include EdgeConnections
+
         TILES = {
           '3' => 2,
           '4' => 2,
@@ -238,25 +242,25 @@ module Engine
           'H15' => 'Mining Area Alpha',
         }.freeze
 
-        WRAP_EXITS = {
-          'A' => [['C6', 3], ['C14', 0]],
-          'B' => [['D5', 2], ['D15', 1]],
-          'C' => [['D5', 3], ['D15', 0]],
-          'D' => [['D5', 4], ['D15', 5]],
-          'E' => [['E6', 3], ['E14', 0]],
-          'F' => [['G6', 3], ['G14', 0]],
-          'G' => [['H5', 2], ['H15', 1]],
-          'H' => [['H5', 3], ['H15', 0]],
-          'I' => [['H5', 4], ['H15', 5]],
-          'J' => [['I6', 3], ['I14', 0]],
-          '4' => [['C8', 1], ['I8', 5]],
-          '3' => [['C8', 2], ['I8', 4]],
-          '2' => [['C6', 1], ['I6', 5]],
-          '1' => [['C6', 2], ['I6', 4]],
-          '8' => [['C14', 1], ['I14', 5]],
-          '7' => [['C14', 2], ['I14', 4]],
-          '6' => [['C12', 1], ['I12', 5]],
-          '5' => [['C12', 2], ['I12', 4]],
+        EDGE_CONNECTIONS = {
+          'Z1' => { edges: { 'C6' => 3, 'C14' => 0 }, town: { name: 'outpost-A', revenue: 10 } },
+          'Z2' => { edges: { 'D5' => 2, 'D15' => 1 }, town: { name: 'outpost-B', revenue: 10 } },
+          'Z3' => { edges: { 'D5' => 3, 'D15' => 0 }, town: { name: 'outpost-C', revenue: 10 } },
+          'Z4' => { edges: { 'D5' => 4, 'D15' => 5 }, town: { name: 'outpost-D', revenue: 10 } },
+          'Z5' => { edges: { 'E6' => 3, 'E14' => 0 }, town: { name: 'outpost-E', revenue: 10 } },
+          'Z6' => { edges: { 'G6' => 3, 'G14' => 0 }, town: { name: 'outpost-F', revenue: 10 } },
+          'Z7' => { edges: { 'H5' => 2, 'H15' => 1 }, town: { name: 'outpost-G', revenue: 10 } },
+          'Z8' => { edges: { 'H5' => 3, 'H15' => 0 }, town: { name: 'outpost-H', revenue: 10 } },
+          'Z9' => { edges: { 'H5' => 4, 'H15' => 5 }, town: { name: 'outpost-I', revenue: 10 } },
+          'Z10' => { edges: { 'I6' => 3, 'I14' => 0 }, town: { name: 'outpost-J', revenue: 10 } },
+          'Z11' => { edges: { 'C8' => 1, 'I8' => 5 }, town: { name: 'outpost-4', revenue: 10 } },
+          'Z12' => { edges: { 'C8' => 2, 'I8' => 4 }, town: { name: 'outpost-3', revenue: 10 } },
+          'Z13' => { edges: { 'C6' => 1, 'I6' => 5 }, town: { name: 'outpost-2', revenue: 10 } },
+          'Z14' => { edges: { 'C6' => 2, 'I6' => 4 }, town: { name: 'outpost-1', revenue: 10 } },
+          'Z15' => { edges: { 'C14' => 1, 'I14' => 5 }, town: { name: 'outpost-8', revenue: 10 } },
+          'Z16' => { edges: { 'C14' => 2, 'I14' => 4 }, town: { name: 'outpost-7', revenue: 10 } },
+          'Z17' => { edges: { 'C12' => 1, 'I12' => 5 }, town: { name: 'outpost-6', revenue: 10 } },
+          'Z18' => { edges: { 'C12' => 2, 'I12' => 4 }, town: { name: 'outpost-5', revenue: 10 } },
         }.freeze
 
         HEXES = {
