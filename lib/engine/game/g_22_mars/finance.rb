@@ -70,14 +70,10 @@ module Engine
           corporation.player_share_holders(corporate: true).values.sum == 100
         end
 
-        def can_sell_ceo_share?(bundle)
+        def can_dump?(entity, bundle)
           return true unless bundle.presidents_share
 
-          bundle.corporation.player_share_holders.any? { |player, percent| player != bundle.owner && percent >= 40 }
-        end
-
-        def can_dump?(_entity, bundle)
-          can_sell_ceo_share?(bundle)
+          bundle.corporation.player_share_holders.any? { |player, percent| player != entity && percent >= 40 }
         end
 
         def issuable_shares(entity)

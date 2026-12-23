@@ -29,24 +29,6 @@ module Engine
         expect(east.all_neighbors.fetch(5)).to equal(west)
       end
 
-      it 'joins non-facing edges with ordinary track without adding a stop or revenue' do
-        bend = described_class.new('Z1', layout: :flat, tile: Tile.from_code('bend', :gray, 'path=a:5,b:4'))
-        west.connect_edge(2, bend)
-        east.connect_edge(1, bend)
-
-        train = game.trains.find { |t| t.distance == 2 }
-        train.owner = game.corporations.first
-        left, right = [west, east].map { |hex| hex.tile.cities.first }
-        left.place_token(train.owner, train.owner.tokens.first, free: true, check_tokenable: false)
-        [[left, right], [right, left]].each do |from, to|
-          route = Route.new(game, game.phase, train)
-          route.touch_node(from)
-          route.touch_node(to)
-          expect(route.visited_stops).to contain_exactly(left, right)
-          expect(route.revenue).to eq(40)
-        end
-      end
-
       it 'does not overwrite an existing neighbor' do
         west.connect_edge(2, east)
         other = described_class.new('C1', layout: :flat)

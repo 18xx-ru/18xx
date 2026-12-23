@@ -42,8 +42,8 @@ module Engine
             super
           end
 
-          def can_dump?(_entity, bundle)
-            @game.can_sell_ceo_share?(bundle)
+          def can_dump?(entity, bundle)
+            @game.can_dump?(entity, bundle)
           end
 
           def process_sell_shares(action)

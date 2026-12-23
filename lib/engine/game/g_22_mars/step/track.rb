@@ -27,21 +27,17 @@ module Engine
             colors
           end
 
-          def potential_tiles(entity, hex)
-            super.reject { |tile| tile.name == 'AAP' }
-          end
-
           def process_lay_tile(action)
             entity = action.entity
             hex = action.hex
             tile = action.tile
             raise GameError, "Cannot build on #{hex.id}" if !@game.loading && !available_hex(entity, hex)
-            if tile.name == 'AAP' || !potential_tile_colors(entity, hex).include?(tile.color) || !@game.tiles.include?(tile)
+            if !potential_tile_colors(entity, hex).include?(tile.color) || !@game.tiles.include?(tile)
               raise GameError, "Tile #{tile.name} is unavailable"
             end
 
             early_upgrade = !@game.phase.tiles.include?(tile.color)
-            lay_tile_action(action)
+            super
             if early_upgrade
               @log << "#{entity.name} uses Infrastructure Push"
               infrastructure_push(entity).close!
@@ -49,7 +45,6 @@ module Engine
             if (permit = @game.mining_permit(hex))
               @game.company_by_id(permit).revenue = 0
             end
-            pass!
           end
 
           def city_sizes_maintained(hex, tile)
