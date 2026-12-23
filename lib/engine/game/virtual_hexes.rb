@@ -17,10 +17,9 @@ module Engine
         @virtual_hexes = self.class::VIRTUAL_HEXES.map do |id, config|
           raise GameError, "Duplicate hex #{id}" if hexes.any? { |hex| hex.id == id }
 
-          name = location_name(id)
-          tile = Tile.from_code(name || id, :gray, config.fetch(:tile),
+          tile = Tile.from_code(id, :gray, config.fetch(:tile),
                                 preprinted: true, revisitable_nodes: self.class::REVISITABLE_NODES)
-          hex = Hex.new(id, layout: layout, axes: axes, tile: tile, location_name: name, empty: true)
+          hex = Hex.new(id, layout: layout, axes: axes, tile: tile, location_name: location_name(id), empty: true)
           hex.ignore_for_axes = true
           hex
         end

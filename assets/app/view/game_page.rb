@@ -146,19 +146,9 @@ module View
       @connection = nil if @game_data[:mode] == :hotseat || cursor
 
       unless @connected
-        # A player can act between the initial page load and the first poll. Request the last event too.
-        @connection&.subscribe(game_path, @user && user_in_game?(@user, @game_data) ? -2 : -1) do |data|
-          next if data['id'] <= @last_action_id
-
-          # make sure we're using the newest stored vars
-          # since connection is only created on the initial view
-          # and views are ephemeral
-          game = store['game']
+        subscribe_to_game(@user) do |game, data|
           game_data = store['game_data']
-          n_id = data['id']
-          o_id = game.current_action_id
-
-          if n_id == o_id + 1
+          if data['id'] == game.current_action_id + 1
             game_data['actions'] << data
             store(:game_data, game_data, skip: true)
             store(:game, game.process_action(data))
