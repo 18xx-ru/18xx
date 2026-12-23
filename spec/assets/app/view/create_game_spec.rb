@@ -6,17 +6,17 @@ require 'view/create_game'
 
 describe View::CreateGame do
   let(:component) do
-    described_class.new(nil, selected_game: Engine.meta_by_title('22Mars'), mode: mode,
-                             min_p: { '22Mars' => 2 }, max_p: { '22Mars' => 4 })
+    described_class.new(nil, selected_game: Engine.meta_by_title('1889'), mode: mode,
+                             min_p: { '1889' => 2 }, max_p: { '1889' => 4 })
   end
-  let(:params) { { title: '22Mars', min_players: '2', max_players: '2', player_1: 'A', player_2: 'B' } }
+  let(:params) { { title: '1889', min_players: '2', max_players: '2', player_1: 'A', player_2: 'B' } }
 
   %i[multi hotseat].each do |submit_mode|
     context "in #{submit_mode} mode" do
       let(:mode) { submit_mode }
       let(:create) { mode == :multi ? :create_game : :create_hotseat }
 
-      { '2233' => 2233, '0' => 0, '' => nil }.each do |input, expected|
+      { '2233' => 2233, '0' => 0, ' 12 ' => 12, '' => nil }.each do |input, expected|
         it "submits seed #{input.inspect} as #{expected.inspect}" do
           allow(component).to receive(:params).and_return(params.merge(seed: input))
           expect(component).to receive(create) do |*args, **kwargs|
