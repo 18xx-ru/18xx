@@ -268,20 +268,12 @@ module Engine
           issuable_shares(corporation).select { |bundle| bundle.price - bundle.price_per_share < needed }
         end
 
-        def can_go_bankrupt?(player, corporation)
+        def can_go_bankrupt?(player, corporation, step = @round.active_step)
           return false unless must_buy_train?(corporation)
           return false if corporation.cash + player.cash >= @depot.min_depot_price
           return false unless issuable_shares(corporation).empty?
 
-          player.shares_by_corporation.keys.none? do |corp|
-            bundles_for_corporation(player, corp).any? do |bundle|
-              next false unless can_dump?(player, bundle)
-              next true if corp != corporation
-
-              remaining = player.percent_of(corp) - bundle.percent
-              remaining.positive? && corp.player_share_holders.all? { |other, pct| other == player || pct <= remaining }
-            end
-          end
+          !can_sell_any?(player, step)
         end
 
         def game_end_check_bankrupt?

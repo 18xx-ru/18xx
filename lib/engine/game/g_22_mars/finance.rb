@@ -76,6 +76,12 @@ module Engine
           bundle.corporation.player_share_holders.any? { |player, percent| player != entity && percent >= 40 }
         end
 
+        def can_sell_any?(player, step)
+          player.shares_by_corporation.any? do |corp, shares|
+            !shares.empty? && bundles_for_corporation(player, corp).any? { |bundle| step.can_sell?(player, bundle) }
+          end
+        end
+
         def issuable_shares(entity)
           return [] unless entity.corporation?
 

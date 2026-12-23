@@ -12,7 +12,7 @@ module Engine
 
             actions = ['buy_train']
             actions << 'sell_shares' if must_issue_before_ebuy?(entity)
-            actions << 'bankrupt' if @game.can_go_bankrupt?(entity.owner, entity)
+            actions << 'bankrupt' if @game.can_go_bankrupt?(entity.owner, entity, self)
             actions
           end
 
