@@ -134,7 +134,9 @@ class Api
 
                 r.params['user'] = user.id
 
-                engine = engine.process_action(r.params, validate_auto_actions: true)
+                # Only the server knows the priority order when the last sealed bid arrives.
+                auto = bid_step ? { add_auto_actions: true } : { validate_auto_actions: true }
+                engine = engine.process_action(r.params, **auto)
                 halt(500, "Illegal action: #{engine.exception}") if engine.exception
                 action = engine.raw_actions.last.to_h
                 if bid_step
