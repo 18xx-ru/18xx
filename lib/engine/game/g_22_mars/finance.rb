@@ -71,9 +71,14 @@ module Engine
         end
 
         def can_dump?(entity, bundle)
+          return false if bundle.shares.uniq.size != bundle.shares.size
           return true unless bundle.presidents_share
 
-          bundle.corporation.player_share_holders.any? { |player, percent| player != entity && percent >= 40 }
+          bundle.percent == entity.percent_of(bundle.corporation) && successor?(entity, bundle.corporation)
+        end
+
+        def successor?(entity, corporation)
+          corporation.player_share_holders.any? { |player, percent| player != entity && percent >= 40 }
         end
 
         def can_sell_any?(player, step)
