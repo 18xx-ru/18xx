@@ -135,6 +135,7 @@ module Engine
       # How many players does bankrupcy cause to end the game
       # one - as soon as any player goes bankrupt
       # all_but_one - all but one
+      # all - every player
       BANKRUPTCY_ENDS_GAME_AFTER = :one
 
       BANK_CASH = 12_000
@@ -2657,6 +2658,8 @@ module Engine
           @players.any?(&:bankrupt)
         when :all_but_one
           @players.count { |p| !p.bankrupt } == 1
+        when :all
+          @players.all?(&:bankrupt)
         end
       end
 

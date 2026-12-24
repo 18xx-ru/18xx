@@ -19,6 +19,7 @@ module Engine
         include Cards
         include Finance
 
+        BANKRUPTCY_ENDS_GAME_AFTER = :all
         GAME_END_CHECK = { bankrupt: :immediate, stock_market: :current_or, fixed_round: :current_or }.freeze
 
         TRACK_RESTRICTION = :permissive
@@ -230,10 +231,6 @@ module Engine
 
         def revolt_happened?
           @revolt_happened
-        end
-
-        def game_end_check_bankrupt?
-          @players.all?(&:bankrupt)
         end
 
         def declare_bankrupt(player)
