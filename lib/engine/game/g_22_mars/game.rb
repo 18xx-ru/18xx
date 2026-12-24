@@ -277,13 +277,21 @@ module Engine
         end
 
         def revenue_for(route, stops)
+          stop_revenues(route, stops).sum
+        end
+
+        def stop_revenues(route, stops)
           values = stops.map { |stop| stop_revenue(route, stop) }
-          bonus = case route.train.name
-                  when '7' then [values.first, values.last].max
-                  when '8' then values.first + values.last
-                  else 0
-                  end
-          values.sum + bonus
+          return values if values.size < 2
+
+          case route.train.name
+          when '7'
+            values[values.first >= values.last ? 0 : -1] *= 2
+          when '8'
+            values[0] *= 2
+            values[-1] *= 2
+          end
+          values
         end
 
         def stop_revenue(route, stop)
