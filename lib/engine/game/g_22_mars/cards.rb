@@ -68,6 +68,11 @@ module Engine
           @hyperdrive == train
         end
 
+        def train_purchase_name(train)
+          name = hyperdrive?(train) ? "#{train.name} + Hyperdrive" : train.name
+          train.operated ? "#{name} (used)" : name
+        end
+
         def buy_train(operator, train, price = nil)
           super
           assign_card!(company_by_id('PH'), operator) if hyperdrive?(train)

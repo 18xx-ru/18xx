@@ -11,6 +11,10 @@ module Engine
             'Run the highest revenue routes that shareholders can demonstrate. Click a numbered or lettered outpost to use it.'
           end
 
+          def train_name(_entity, train)
+            @game.train_purchase_name(train)
+          end
+
           def process_run_routes(action)
             raise GameError, 'Run a train on an available route' if action.routes.empty?
             if action.extra_revenue.to_i.nonzero? || action.subsidy.to_i.nonzero?

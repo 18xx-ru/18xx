@@ -221,6 +221,8 @@ describe Engine::Game::G22Mars::Game do
     expect(drive.owner).to eq(other)
     expect(corp.companies).not_to include(drive)
     expect(game.hyperdrive?(train)).to be(true)
+    other_train.operated = true
+    expect(other.trains.map { |t| game.train_purchase_name(t) }).to contain_exactly('2 (used)', '2 + Hyperdrive')
   end
 
   it 'removes only an eligible depot train, and keeps an attached hyperdrive until rust' do
