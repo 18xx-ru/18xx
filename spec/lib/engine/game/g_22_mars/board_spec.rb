@@ -105,6 +105,26 @@ describe Engine::Game::G22Mars::Game do
     expect(first.edge_stops.transform_values(&:signature)).to eq(game.edge_stops.transform_values(&:signature))
   end
 
+  %w[CC6 CC9].product(%w[CC14 CC15]).each do |green, brown|
+    it "keeps both clusters connected through #{green}, #{brown} and CC17" do
+      company = game.corporation_by_id('SRC')
+      start(company)
+      hex = game.hex_by_id(company.coordinates)
+      hex.lay(game.tiles.find { |tile| tile.name == green })
+      4.times { game.phase.next! }
+
+      [brown, 'CC17'].each do |name|
+        exits = company.tokens.first.city.exits
+        operate(step::Track)
+        tile = lay(company, hex, name)
+
+        expect(company.tokens.first.city.exits).to include(*exits)
+        expect(tile.paths.all?(&:city)).to be(true)
+        expect(tile.cities.map { |city| city.exits.size }.sort).to eq([2, name == brown ? 3 : 4])
+      end
+    end
+  end
+
   it 'requires laying on an unbuilt home and lets the first C-C builder move both home markers' do
     company = game.corporation_by_id('SRC')
     reservation = game.corporation_by_id('REX')
