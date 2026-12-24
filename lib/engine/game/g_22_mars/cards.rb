@@ -16,8 +16,8 @@ module Engine
           permits = permits.sort_by { rand }
           @opening_permits = permits.shift(@players.size)
           mines, others = permits.partition(&:mining?)
-          remaining = revolts + mines
-          remaining.concat(others.take(@corporations.size - remaining.size))
+          revolts = revolts.sort_by { rand }.take(@corporations.size - 4) if reduced?
+          remaining = revolts + mines + others.take(4 - mines.size)
           @companies = @opening_permits + remaining
           remaining.sort_by { rand }.zip(@corporations).each { |card, corp| assign_card!(card, corp) }
         end
