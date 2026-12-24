@@ -220,8 +220,15 @@ class Game < Base
     remove_messages = !admin && players.none? { |p| p.id == logged_in_user_id } && user_id != logged_in_user_id
     undo_targets = actions.filter_map { |a| a.action['type'] == 'undo' && a.action['action_id'] }.to_set
 
+    revealed_bids = nil
     actions.filter_map do |db_action|
       action = db_action.to_h
+      if action['type'] == 'blind_bid' && action.delete('sealed')
+        # A closing bid reveals only the bids used by the auction, excluding any that were undone.
+        revealed_bids ||= actions.filter_map { |a| a.action['reveals'] }.flatten.to_set
+        action.delete('reveals')
+        action['bids'] = action['bids'].map { 0 } unless revealed_bids.include?(action['id'])
+      end
       if remove_messages && action['type'] == 'message'
         # rubocop:disable Style/GuardClause
         if undo_targets.include?(action['id']) || (action['auto_actions'] && !action['auto_actions'].empty?)

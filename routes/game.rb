@@ -78,7 +78,7 @@ class Api
               halt(403, 'You can only send messages as yourself')
             end
 
-            acting, action = nil
+            acting, action, bid_step = nil
 
             DB.with_advisory_lock(:action_lock, game.id) do
               if game.settings['pin']
@@ -128,12 +128,19 @@ class Api
               else
                 engine = Engine::Game.load(game, actions: actions_h(game))
                 prev = acting_users(engine, users)
+                if r.params['type'] == 'blind_bid' && engine.active_step.respond_to?(:sealed_bid_ids)
+                  bid_step = engine.active_step
+                end
 
                 r.params['user'] = user.id
 
                 engine = engine.process_action(r.params, validate_auto_actions: true)
                 halt(500, "Illegal action: #{engine.exception}") if engine.exception
                 action = engine.raw_actions.last.to_h
+                if bid_step
+                  action = action.merge('sealed' => true)
+                  action['reveals'] = bid_step.sealed_bid_ids unless bid_step.active?
+                end
 
                 Action.create(
                   game: game,
@@ -164,6 +171,12 @@ class Api
               end
 
             publish_turn(user_ids, game, r.base_url, type, force) unless user_ids.empty?
+            if bid_step
+              publish("/game/#{game.id}", id: action['id'], refresh: true)
+              game.actions(reload: true)
+              next game.to_h(include_actions: true, logged_in_user_id: user.id)
+            end
+
             publish("/game/#{game.id}", **action)
 
             game.to_h
