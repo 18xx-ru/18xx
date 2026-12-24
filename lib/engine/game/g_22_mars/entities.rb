@@ -92,7 +92,7 @@ module Engine
             revenue: 5,
             desc: 'Once assigned, the corporation can place the Android Amusement Park tile'\
                   ' in an outpost hex either as a new tile or as a replacement of a yellow tile.'\
-                  ' This counts as a free action during tile laying step in OR.',
+                  ' This is a free action during the corporation’s operating turn.',
             abilities: [
               {
                 type: 'tile_lay',
