@@ -115,6 +115,22 @@ describe Engine::Game::G22Mars::Game do
     expect(other).to be_closed
   end
 
+  it 'allows the park as the last action even when the corporation has no other card choices' do
+    start
+    (corp.companies + player.companies).each(&:close!)
+    park = give('AAP', corp)
+    steps = Engine::Game::G22Mars::Step
+    operate(steps::AmusementPark)
+    game.round.process_action(Engine::Action::Pass.new(corp))
+
+    expect(game.round.active_step).to be_a(steps::UseCards)
+    hex = game.hex_by_id('D7')
+    tile = game.tiles.find { |t| t.name == 'AAP' }
+    game.round.process_action(Engine::Action::LayTile.new(park, tile: tile, hex: hex, rotation: 0))
+    expect(park).to be_closed
+    expect(game.round).to be_finished
+  end
+
   it 'allows an assigned Android Amusement Park to replace a yellow outpost tile' do
     start
     park = give('AAP', corp)
@@ -142,7 +158,7 @@ describe Engine::Game::G22Mars::Game do
       start
       game.place_home_token(corp)
       home = game.hex_by_id(corp.coordinates)
-      game.move_colony!(give('GD'), corp.tokens.first, game.hex_by_id('E8').tile.cities.first)
+      game.move_colony!(give('GD'), corp.tokens.first, game.hex_by_id('E6').tile.cities.first)
       tile = game.tiles.find { |t| t.name == 'M3' }
       game.update_tile_lists(tile, home.tile)
       home.lay(tile)
@@ -179,9 +195,9 @@ describe Engine::Game::G22Mars::Game do
       expect(chooser.choices_ability(decision)).to have_key('D5:0:0')
 
       use(decision, 'D5:0:0')
-      destination = chooser.choices.keys.find { |id| id.start_with?('E8') }
+      destination = chooser.choices.keys.find { |id| id.start_with?('E6') }
       game.round.process_action(Engine::Action::Choose.new(corp, choice: destination))
-      expect(token.hex.id).to eq('E8')
+      expect(token.hex.id).to eq('E6')
       expect(decision).to be_closed
     end
   end
@@ -239,8 +255,8 @@ describe Engine::Game::G22Mars::Game do
       factory = give('RF')
       operate
       expect(chooser.choices_ability(paradise)).not_to have_key('D5')
-      use(paradise, 'E8')
-      expect(game.hex_by_id('E8').tile.cities.map { |stop| game.card_bonus(corp, stop) }).to eq([10, 10])
+      use(paradise, 'E6')
+      expect(game.hex_by_id('E6').tile.cities.map { |stop| game.card_bonus(corp, stop) }).to eq([10, 10])
       expect(chooser.choices_ability(factory).keys).to include("#{city.id} slot", "#{city.id} under")
       expect { use(factory, "#{city.id} slot") }.to change(city, :available_slots).by(-1)
       expect(game.card_bonus(corp, city)).to eq(10)
@@ -325,7 +341,7 @@ describe Engine::Game::G22Mars::Game do
 
   context 'with two players' do
     let(:players) { %w[A B] }
-    let(:seed) { 2 }
+    let(:seed) { 17 }
 
     it 'keeps unused Labor Transports income until revolt and stacks Paradise City with the VIP plan' do
       start
