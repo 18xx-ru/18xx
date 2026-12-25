@@ -47,7 +47,6 @@ module Engine
 
         SELL_AFTER = :any_time
         SELL_BUY_ORDER = :sell_buy
-        SELL_MOVEMENT = :down_share
         HOME_TOKEN_TIMING = :float
 
         CLOSED_CORP_RESERVATIONS_REMOVED = false
