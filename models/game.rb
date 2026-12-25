@@ -214,19 +214,23 @@ class Game < Base
   # Remove chat messages for players not in the game. Keeps the chat action (but
   # removes the `message` contents) if the action is the target for an undo, or
   # if it has auto actions attached. Admins always see the full chat.
-  def actions_h(include_actions: false, logged_in_user_id: nil, admin: false)
+  def actions_h(include_actions: false, logged_in_user_id: nil, admin: false, include_pending: false)
     return [] unless include_actions
 
     remove_messages = !admin && players.none? { |p| p.id == logged_in_user_id } && user_id != logged_in_user_id
-    undo_targets = actions.filter_map { |a| a.action['type'] == 'undo' && a.action['action_id'] }.to_set
+    # A pinned client must finish resolving the closing bid before other clients can replay it.
+    history = actions
+    history = history[0...-1] if !include_pending && history.last&.action&.[]('pending_reveal')
+    undo_targets = history.filter_map { |a| a.action['type'] == 'undo' && a.action['action_id'] }.to_set
 
     revealed_bids = nil
-    actions.filter_map do |db_action|
+    history.filter_map do |db_action|
       action = db_action.to_h
       if action['type'] == 'blind_bid' && action.delete('sealed')
         # A closing bid reveals only the bids used by the auction, excluding any that were undone.
-        revealed_bids ||= actions.filter_map { |a| a.action['reveals'] }.flatten.to_set
+        revealed_bids ||= history.filter_map { |a| a.action['reveals'] if a.action['sealed'] }.flatten.to_set
         action.delete('reveals')
+        action.delete('pending_reveal')
         action['bids'] = action['bids'].map { 0 } unless revealed_bids.include?(action['id'])
       end
       if remove_messages && action['type'] == 'message'
