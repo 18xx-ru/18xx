@@ -56,6 +56,33 @@ describe Engine::Game::G22Mars::Game do
     expect(game.current_entity).to be(third)
   end
 
+  it 'can replay a pending auction without publishing bid amounts' do
+    bid(5, 12)
+    ids = game.round.active_step.sealed_bid_ids
+    expect(ids).to eq([4, 5])
+    hidden = game.raw_actions.map { |a| ids.include?(a['id']) ? a.merge('bids' => [0]) : a }
+    pending = game.clone(hidden)
+    expect(pending.current_entity.id).to eq(game.current_entity.id)
+    expect(pending.players.map(&:cash)).to eq(game.players.map(&:cash))
+    bid(10)
+    expect(game.round.active_step).not_to respond_to(:sealed_bid_ids)
+    expect(pending.clone(game.raw_actions).players.map(&:cash)).to eq(game.players.map(&:cash))
+  end
+
+  it 'runs a programmed share pass after revealing the priority order and replays it once' do
+    act(Engine::Action::ProgramSharePass.new(buyer, unconditional: true))
+    bid(10, 0)
+    action = Engine::Action::BlindBid.new(game.current_entity, bids: [0])
+    game.process_action(action, add_auto_actions: true).maybe_raise!
+
+    expect(action.auto_actions.map(&:entity)).to eq([buyer])
+    expect(action.auto_actions.first).to be_a(Engine::Action::Pass)
+    expect(game.current_entity).not_to be(buyer)
+    replay = game.clone(game.raw_actions).maybe_raise!
+    expect(replay.current_entity.id).to eq(game.current_entity.id)
+    expect(replay.players.map(&:cash)).to eq(game.players.map(&:cash))
+  end
+
   it 'rejects bids outside the player’s available cash' do
     expect { bid(buyer.cash + 1) }.to raise_error(Engine::GameError, /available cash/)
   end

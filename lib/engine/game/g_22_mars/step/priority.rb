@@ -40,6 +40,10 @@ module Engine
             entity.cash
           end
 
+          def sealed_bid_ids
+            @bids.values.map(&:id)
+          end
+
           def process_blind_bid(action)
             player = action.entity
             bid = action.bids&.first
@@ -47,10 +51,10 @@ module Engine
               raise GameError, 'Choose a single bid between zero and your available cash'
             end
 
-            @bids[player] = bid
+            @bids[player] = action
             @log << "#{player.name} places a hidden bid for priority"
             @round.next_entity_index!
-            @game.resolve_priority!(@bids) unless active?
+            @game.resolve_priority!(@bids.transform_values { |a| a.bids.first }) unless active?
           end
         end
       end
