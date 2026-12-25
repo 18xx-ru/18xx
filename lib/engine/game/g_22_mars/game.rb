@@ -40,11 +40,7 @@ module Engine
           endgame: :green,
         }.freeze
 
-        MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
-
         CLOSED_CORP_TOKENS_REMOVED = false
-
-        MUST_BUY_TRAIN = :always
 
         CAPITALIZATION = :incremental
 
@@ -238,7 +234,11 @@ module Engine
         end
 
         def must_buy_train?(entity)
-          entity.runnable_trains.empty? && !@depot.empty?
+          return false unless entity.runnable_trains.empty?
+          return true unless @depot.empty?
+
+          # With no depot train left, another CEO may refuse to sell (§9.2).
+          entity.cash.positive? && @depot.other_trains(entity).any? { |t| !t.operated && t.owner.owner == entity.owner }
         end
 
         def emergency_issuable_bundles(corporation)

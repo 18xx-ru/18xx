@@ -42,12 +42,15 @@ module Engine
             return trains unless room.positive?
 
             others = other_trains(entity)
-            others.reject!(&:operated) if room == 1 && must_buy_train?(entity)
+            others.reject!(&:operated) if (room == 1 || (@depot.empty? && entity.cash == 1)) && must_buy_train?(entity)
             trains + others
           end
 
           def spend_minmax(entity, train)
-            train.from_depot? ? [train.price, train.price] : [1, entity.cash]
+            return [train.price, train.price] if train.from_depot?
+
+            reserve = train.operated && @depot.empty? && must_buy_train?(entity)
+            [1, reserve ? entity.cash - 1 : entity.cash]
           end
 
           def check_spend(action)

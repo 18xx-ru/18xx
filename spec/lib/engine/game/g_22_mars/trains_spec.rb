@@ -73,6 +73,44 @@ describe Engine::Game::G22Mars::Game do
     expect(corporation.runnable_trains.size).to eq(1)
   end
 
+  it 'requires a runnable train from the same CEO when the depot is empty' do
+    train = game.depot.upcoming.first
+    game.buy_train(other, train, :free)
+    game.depot.upcoming.dup.each { |t| game.depot.forget_train(t) }
+
+    expect(game.must_buy_train?(corporation)).to be(false)
+    other.owner = ceo
+    step = train_round
+    expect(step.current_actions).to eq(['buy_train'])
+    expect(step.buyable_trains(corporation)).to eq([train])
+    train.operated = true
+    expect(game.must_buy_train?(corporation)).to be(false)
+  end
+
+  it 'reserves the last credit for a runnable train when the depot is empty' do
+    used, fresh = game.depot.upcoming.first(2)
+    other.owner = ceo
+    [used, fresh].each { |train| game.buy_train(other, train, :free) }
+    game.depot.upcoming.dup.each { |train| game.depot.forget_train(train) }
+    corporation.set_cash(20, game.bank)
+    step = train_round
+    used.operated = true
+
+    expect(step.spend_minmax(corporation, used)).to eq([1, 19])
+    expect { buy(used, 20) }.to raise_error(Engine::GameError, /spend/)
+    buy(used, 19)
+    expect(step.current_actions).to eq(['buy_train'])
+    buy(fresh, 1)
+    expect(corporation.runnable_trains).to eq([fresh])
+  end
+
+  it 'ends the game for bankruptcy only when every player has gone bankrupt' do
+    game.players.take(2).each { |player| player.bankrupt = true }
+    expect(game.bankruptcy_limit_reached?).to be(false)
+    game.players.last.bankrupt = true
+    expect(game.bankruptcy_limit_reached?).to be(true)
+  end
+
   it 'allows a purchase at the train limit only when it immediately rusts a train' do
     old_trains = game.depot.upcoming.first(4)
     old_trains.first(2).each { |train| game.buy_train(corporation, train, :free) }
