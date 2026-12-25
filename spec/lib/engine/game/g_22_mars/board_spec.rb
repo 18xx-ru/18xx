@@ -150,6 +150,43 @@ describe Engine::Game::G22Mars::Game do
     expect(reservation.placed_tokens.first.city).not_to eq(company.placed_tokens.first.city)
   end
 
+  it 'allows a first yellow lay under a revolt token but prevents a later upgrade' do
+    start(corporation)
+    home = game.hex_by_id(corporation.coordinates)
+    home.lay(game.tiles.find { |tile| tile.name == 'M3' })
+    hex = game.hex_by_id('E6')
+    token = place(hex.tile.cities.first, corporation, :convict)
+    revolt
+    game.phase.next!
+    round = operate(step::ColonySlots, step::Track)
+
+    expect(round.active_step.available_hex(corporation, home)).to be_nil
+    lay(corporation, hex, 'CC1')
+    round.process_action(Engine::Action::Choose.new(corporation, choice: '10'))
+    expect(token.hex).to eq(hex)
+    expect(game.revolting?(token.city)).to be(true)
+    expect(token.city.blocks?(corporation)).to be(true)
+    expect((hex.tile.cities - [token.city]).first.blocks?(corporation)).to be(false)
+
+    track = operate(step::ColonySlots, step::Track).active_step
+    expect(track.upgradeable_tiles(corporation, hex)).to be_empty
+    expect(track.upgradeable_tiles(corporation, home)).not_to be_empty
+  end
+
+  it 'blocks through routes even when the first track is laid after the revolt' do
+    start(corporation)
+    hex = game.hex_by_id('C8')
+    token = place(hex.tile.cities.first, corporation, :convict)
+    revolt
+    round = operate(step::ColonySlots, step::Track)
+    tile = game.tiles.find { |t| t.name == 'M1' }
+    round.process_action(Engine::Action::LayTile.new(corporation, tile: tile, hex: hex, rotation: 1))
+
+    left, right = game.edge_stops.values_at('outpost-3', 'outpost-4')
+    expect(route_through(left, token.city).revenue).to eq(10)
+    expect { route_through(left, token.city, right).revenue }.to raise_error(Engine::GameError, /Route is not connected/)
+  end
+
   it 'offers Infrastructure Push one color early and spends the permit as the normal track action' do
     start(corporation)
     hex = game.hex_by_id(corporation.coordinates)

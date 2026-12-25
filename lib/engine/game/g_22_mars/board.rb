@@ -129,7 +129,7 @@ module Engine
         def build_military_base!(city)
           city.tokens.compact.select { |token| token.type == :revolt }.each { |token| remove_colony!(token) }
           self.class::MILITARY_BASE_COLORS.each_with_index do |color, slot|
-            city.slot_icons[slot] = Part::Icon.new("22Mars/#{color}")
+            city.slot_icons[slot] = Part::Icon.new("22Mars/#{color}", loc: :outside)
           end
         end
 
@@ -187,7 +187,7 @@ module Engine
             return revolt_happened? && @phase.tiles.include?(:black) && from.cities.one? && from.paths_are_subset_of?(to.paths)
           end
 
-          return false if from.cities.any? { |city| revolting?(city) }
+          return false if from.color != :white && from.cities.any? { |city| revolting?(city) }
 
           if to.name == 'AAP'
             return false unless selected_company&.id == 'AAP'
@@ -231,9 +231,12 @@ module Engine
           city.tokens.any? { |token| token&.type == :revolt }
         end
 
-        # Government Decision can move the home token, but the original cluster still determines a blockade.
         def update_tile_lists(tile, old_tile)
           super
+          # After a first lay, either C-C cluster can receive the revolt token.
+          tile.cities.each { |c| c.extend(RevoltingColony) } if old_tile.cities.any? { |city| revolting?(city) }
+
+          # Government Decision can move the home token, but the original cluster still determines a blockade.
           return unless @vacated_home&.tile == old_tile
 
           @vacated_home = old_tile.hex.city_map_for(tile).fetch(@vacated_home)
