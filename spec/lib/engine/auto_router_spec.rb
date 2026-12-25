@@ -13,6 +13,23 @@ describe Engine::AutoRouter do
     expect { described_class.new(game).compute(corporation) }.to raise_error(NotImplementedError, 'missing title hook')
   end
 
+  it 'orients an initial city-to-city path from the city where the walk started' do
+    hex = game.hex_by_id('H3')
+    other = game.hex_by_id('H5')
+    hex.lay(Engine::Tile.from_code('A', :green, 'city=revenue:20;city=revenue:30;path=a:_0,b:_1;path=a:0,b:_0'))
+    other.lay(Engine::Tile.from_code('B', :yellow, 'city=revenue:10;path=a:3,b:_0'))
+    middle, start = hex.tile.cities
+    start.place_token(corporation, corporation.tokens.first, free: true)
+    train = game.trains.find { |t| t.distance == 3 }
+    game.buy_train(corporation, train, :free)
+
+    routes, = described_class.new(game).path([train], corporation)
+    route = routes[train].find { |r| r.visited_stops.size == 3 }
+
+    expect(route.visited_stops).to eq([start, middle, other.tile.cities.first])
+    expect(route.connection_hexes.first['to']).to eq(route.connection_hexes.last['from'])
+  end
+
   describe '#path with routes passed in' do
     let(:game) { Engine::Game.load(JSON.parse(File.read('public/fixtures/1889/962.json')), at_action: 374) }
     let(:corporation) { game.round.active_step.current_entity }
