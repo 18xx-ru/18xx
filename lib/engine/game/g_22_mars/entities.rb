@@ -149,6 +149,16 @@ module Engine
           },
         ].freeze
 
+        def corporation_opts
+          {
+            tokens: [0, 0, 0, 0],
+            shares: [20, 20, 20, 20, 20],
+            float_percent: 20,
+            max_ownership_percent: 100,
+            always_market_price: true,
+          }
+        end
+
         CORPORATIONS = [
           {
             sym: 'TRE',
@@ -157,11 +167,6 @@ module Engine
             coordinates: 'D9',
             color: '#FB0007',
             text_color: 'white',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'SMC',
@@ -170,11 +175,6 @@ module Engine
             coordinates: 'C14',
             color: '#0B5453',
             text_color: 'white',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'NWC',
@@ -183,11 +183,6 @@ module Engine
             coordinates: 'D11',
             color: '#A4ABB2',
             text_color: 'black',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'PL',
@@ -196,11 +191,6 @@ module Engine
             coordinates: 'G14',
             color: '#BF5206',
             text_color: 'black',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'MS',
@@ -209,11 +199,6 @@ module Engine
             coordinates: 'I14',
             color: '#18C0FF',
             text_color: 'black',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'SRC',
@@ -223,11 +208,6 @@ module Engine
             city: 0,
             color: 'black',
             text_color: 'white',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'IG',
@@ -237,11 +217,6 @@ module Engine
             city: 0,
             color: '#6B006D',
             text_color: 'white',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
           {
             sym: 'REX',
@@ -251,11 +226,6 @@ module Engine
             city: 1,
             color: '#FFFF0B',
             text_color: 'black',
-            tokens: [0, 0, 0, 0],
-            shares: [20, 20, 20, 20, 20],
-            float_percent: 20,
-            max_ownership_percent: 100,
-            always_market_price: true,
           },
         ].freeze
       end
