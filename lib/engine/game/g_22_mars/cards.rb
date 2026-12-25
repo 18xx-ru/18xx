@@ -4,15 +4,11 @@ module Engine
   module Game
     module G22Mars
       module Cards
-        # Shuffle in rulebook order (§13) so a saved seed reproduces the same deal.
-        PERMIT_ORDER = %w[MAA MAG AAP LT PC RF GD IP TA PH].freeze
-
         attr_reader :opening_permits
 
         def setup_cards
           revolts, permits = @companies.partition(&:revolt?)
           permits.reject! { |card| card.mining? && !mining_areas.key?(card.id) }
-          permits.sort_by! { |card| self.class::PERMIT_ORDER.index(card.id) }
           permits = permits.sort_by { rand }
           @opening_permits = permits.shift(@players.size)
           mines, others = permits.partition(&:mining?)

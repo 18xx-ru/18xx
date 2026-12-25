@@ -4,6 +4,7 @@ module Engine
   module Game
     module G22Mars
       module Entities
+        # Keep permits in rulebook order (§13) so each seed reproduces the same deal.
         COMPANIES = [
           {
             name: 'VIP Evacuation Plan',
@@ -44,46 +45,28 @@ module Engine
             text_color: :white,
           },
           {
-            name: 'Labor Transports',
-            sym: 'LT',
+            name: 'Mining Area Alpha',
+            sym: 'MAA',
+            type: :mining,
             value: 15,
             revenue: 5,
-            desc: 'Assign to a corporation. Activate when running trains to gain 10c per stop at the Robot Factory, '\
-                  'Android Amusement Park or Paradise City. Income ends on first use. Discard at revolt.',
+            desc: 'Assign to a corporation to give it exclusive rights to build track and run trains'\
+                  ' through the Mining Area Alpha.  This permit stops generating revenue after the tile is laid'\
+                  ' in Mining Area Alpha hex.',
+            color: :brown,
+            text_color: :white,
           },
           {
-            name: 'Government Decision',
-            sym: 'GD',
-            value: 25,
+            name: 'Mining Area Gamma',
+            sym: 'MAG',
+            type: :mining,
+            value: 15,
             revenue: 5,
-            desc: 'During colony placement, move a non-tourist token of a corporation in which the CEO holds shares. '\
-                  'Ignore route access but observe all colony restrictions.',
-          },
-          {
-            name: 'Infrastructure Push',
-            sym: 'IP',
-            value: 25,
-            revenue: 5,
-            desc: 'Once assigned, use the normal track action to upgrade a tile one color ahead of the phase, up to gray.',
-          },
-          {
-            name: 'Robot Factory',
-            sym: 'RF',
-            value: 20,
-            revenue: 5,
-            desc: 'The owner can place the white RF token in any hex with a M or C colony token on it.'\
-                  ' This extra token can be placed under an existing colony token or in a free slot and'\
-                  ' increases the income by +10c for all trains stopping in that cluster.'\
-                  ' If placed in a free slot, it will block train passage according to normal colony rules.',
-          },
-          {
-            name: 'Paradise City',
-            sym: 'PC',
-            value: 20,
-            revenue: 5,
-            desc: 'The owner can place a white "T" token in a colony hex that does not contain a M or C colony.'\
-                  ' This extra income token does not claim a colony space and increases the income by +10c'\
-                  ' for all trains stopping in either cluster of this hex.',
+            desc: 'Assign to a corporation to give it exclusive rights to build track and run trains'\
+                  ' through the Mining Area Gamma.  This permit stops generating revenue after the tile is laid'\
+                  ' in Mining Area Gamma hex.',
+            color: :brown,
+            text_color: :white,
           },
           {
             name: 'Android Amusement Park',
@@ -107,6 +90,48 @@ module Engine
             ],
           },
           {
+            name: 'Labor Transports',
+            sym: 'LT',
+            value: 15,
+            revenue: 5,
+            desc: 'Assign to a corporation. Activate when running trains to gain 10c per stop at the Robot Factory, '\
+                  'Android Amusement Park or Paradise City. Income ends on first use. Discard at revolt.',
+          },
+          {
+            name: 'Paradise City',
+            sym: 'PC',
+            value: 20,
+            revenue: 5,
+            desc: 'The owner can place a white "T" token in a colony hex that does not contain a M or C colony.'\
+                  ' This extra income token does not claim a colony space and increases the income by +10c'\
+                  ' for all trains stopping in either cluster of this hex.',
+          },
+          {
+            name: 'Robot Factory',
+            sym: 'RF',
+            value: 20,
+            revenue: 5,
+            desc: 'The owner can place the white RF token in any hex with a M or C colony token on it.'\
+                  ' This extra token can be placed under an existing colony token or in a free slot and'\
+                  ' increases the income by +10c for all trains stopping in that cluster.'\
+                  ' If placed in a free slot, it will block train passage according to normal colony rules.',
+          },
+          {
+            name: 'Government Decision',
+            sym: 'GD',
+            value: 25,
+            revenue: 5,
+            desc: 'During colony placement, move a non-tourist token of a corporation in which the CEO holds shares. '\
+                  'Ignore route access but observe all colony restrictions.',
+          },
+          {
+            name: 'Infrastructure Push',
+            sym: 'IP',
+            value: 25,
+            revenue: 5,
+            desc: 'Once assigned, use the normal track action to upgrade a tile one color ahead of the phase, up to gray.',
+          },
+          {
             name: 'Train Availability',
             sym: 'TA',
             value: 20,
@@ -121,30 +146,6 @@ module Engine
             desc: 'Assign to a corporation and extend one of its trains by a free outpost stop during each run.'\
                   ' If only colonies are passed along the route, no free stop can be made.'\
                   ' The permit is removed if the train rusts.',
-          },
-          {
-            name: 'Mining Area Gamma',
-            sym: 'MAG',
-            type: :mining,
-            value: 15,
-            revenue: 5,
-            desc: 'Assign to a corporation to give it exclusive rights to build track and run trains'\
-                  ' through the Mining Area Gamma.  This permit stops generating revenue after the tile is laid'\
-                  ' in Mining Area Gamma hex.',
-            color: :brown,
-            text_color: :white,
-          },
-          {
-            name: 'Mining Area Alpha',
-            sym: 'MAA',
-            type: :mining,
-            value: 15,
-            revenue: 5,
-            desc: 'Assign to a corporation to give it exclusive rights to build track and run trains'\
-                  ' through the Mining Area Alpha.  This permit stops generating revenue after the tile is laid'\
-                  ' in Mining Area Alpha hex.',
-            color: :brown,
-            text_color: :white,
           },
         ].freeze
 
