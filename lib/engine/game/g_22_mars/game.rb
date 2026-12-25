@@ -262,9 +262,16 @@ module Engine
           to = @edge_stops[connection['to']]
           return connection if !from && !to
 
+          # The track may have been walked from either end of the segment.
+          hexes = connection['hexes']
+          if (from && !from.hex.neighbors.value?(hex_by_id(hexes.first))) ||
+             (to && !to.hex.neighbors.value?(hex_by_id(hexes.last)))
+            hexes = hexes.reverse
+          end
+
           {
             'from' => from&.signature || connection['from'],
-            'hexes' => [from&.hex&.id, *connection['hexes'], to&.hex&.id].compact,
+            'hexes' => [from&.hex&.id, *hexes, to&.hex&.id].compact,
             'to' => to&.signature || connection['to'],
           }
         end
