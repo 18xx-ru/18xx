@@ -54,6 +54,16 @@ describe Engine::Game::G22Mars::Game do
     game.revolt_colonies!
   end
 
+  it 'provides the printed tile supply, including the park and military base' do
+    expect(game.tiles.map(&:color).tally).to eq(yellow: 25, green: 28, brown: 18, gray: 7, black: 1)
+  end
+
+  it 'preserves the printed order around the outpost in the TRE region under rotation' do
+    rotated = described_class.new(%w[A B C D], seed: 31)
+    ring = %w[D9 C8 C6 D5 E6 E8].map { |id| rotated.hex_by_id(rotated.board_coordinates.fetch(id)) }
+    expect(ring.map { |hex| hex.tile.cities.size }).to eq([1, 1, 2, 0, 2, 0])
+  end
+
   it 'reproduces a hotseat map from the entered seed independently of the game ID' do
     players = %w[A B C D]
     saved = {

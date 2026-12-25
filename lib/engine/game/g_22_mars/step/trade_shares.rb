@@ -8,8 +8,7 @@ module Engine
       module Step
         class TradeShares < Engine::Step::IssueShares
           def setup
-            @issued = 0
-            @sold = false
+            @sold = 0
           end
 
           def description
@@ -17,7 +16,7 @@ module Engine
           end
 
           def pass_description
-            @sold ? 'Done (Shares)' : 'Skip (Shares)'
+            @sold.positive? ? 'Done (Shares)' : 'Skip (Shares)'
           end
 
           def issue_text(_entity)
@@ -36,12 +35,12 @@ module Engine
           end
 
           def issuable_shares(entity)
-            limit = entity.owner.percent_of(entity) - @issued
-            super.select { |bundle| bundle.corporation != entity || bundle.percent <= limit }
+            limit = entity.owner.percent_of(entity) - @sold
+            super.select { |bundle| bundle.percent <= limit }
           end
 
           def redeemable_shares(entity)
-            return [] if @sold
+            return [] if @sold.positive?
 
             @game.operating_order.flat_map do |corp|
               next [] if corp != entity && !entity.shares_of(corp).empty?
@@ -57,8 +56,7 @@ module Engine
             bundle = action.bundle
             raise GameError, 'Cannot sell these shares' unless issuable_shares(action.entity).include?(bundle)
 
-            @issued += bundle.percent if bundle.corporation == action.entity
-            @sold = true
+            @sold += bundle.percent
             @game.sell_shares_and_change_price(bundle)
           end
 

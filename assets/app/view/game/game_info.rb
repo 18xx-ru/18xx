@@ -403,6 +403,8 @@ module View
                            'Any '
                          when :all_but_one
                            'All but one '
+                         when :all
+                           'Every '
                          end + reason_str
           end
           h(:tr, [

@@ -63,7 +63,7 @@ module View
             town.paths.each_with_index do |path, index|
               route_index = indexes[index]
               paying = route_index && indexes.index(route_index) == index
-              children << marker(label, path, route_index || indexes.compact.first, paying)
+              children << marker(label, path, route_index, paying)
             end
           end
           h(:g, { attrs: { id: 'outposts' } }, children)
@@ -101,6 +101,9 @@ module View
             h(:text, { attrs: { x: ax, y: ay + 8, fill: route_index ? 'white' : 'black' } }, label),
           ]
           if paying
+            route = @routes[route_index]
+            stops = route.visited_stops
+            revenue = @game.stop_revenues(route, stops)[stops.index(town)]
             bx = ax
             by = ay
             if side
@@ -108,7 +111,7 @@ module View
             else
               by += dy.negative? ? -42 : 42
             end
-            shapes << h(:text, { attrs: { x: bx, y: by + 8, fill: 'currentColor' } }, "+#{town.max_revenue}")
+            shapes << h(:text, { attrs: { x: bx, y: by + 8, fill: 'currentColor' } }, "+#{revenue}")
           end
           attrs = {
             transform: "translate(#{x} #{y})",

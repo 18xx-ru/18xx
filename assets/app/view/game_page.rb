@@ -148,13 +148,13 @@ module View
       unless @connected
         subscribe_to_game(@user) do |game, data|
           game_data = store['game_data']
-          if data['id'] == game.current_action_id + 1
+          if !data['refresh'] && data['id'] == game.current_action_id + 1
             game_data['actions'] << data
             store(:game_data, game_data, skip: true)
             store(:game, game.process_action(data))
           else
             store['connection'].get(game_path) do |new_data|
-              unless new_data['error']
+              if GameManager.newer_game?(store['game'], new_data)
                 store(:game_data, new_data, skip: true)
                 store(:game, game.clone(new_data['actions']))
               end
