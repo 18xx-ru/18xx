@@ -8,10 +8,10 @@ TEST_CASES = [
    31,
    [[0, 'permit', 'Buy or Discard Permit'],
     [5, 'priority', 'Bid for Priority'],
-    [44, 'route', ['Run Routes', '!!undefinedundefined']],
+    [45, 'route', ['Run Routes', '!!undefinedundefined']],
     [175, 'outpost', ['Outpost D', '+10', '!!undefinedundefined']],
-    [506, 'military_base', 'Arrange Colonies'],
-    [507, 'route_after_bankruptcy', 'Operating Round 11'],
+    [434, 'military_base', 'Arrange Colonies'],
+    [435, 'route_after_bankruptcy', ['Operating Round 11', 'rotate(120) translate(0 -41) rotate(-120)']],
     [nil, 'end', 'Game Over']]],
   ['1889',
    314,
@@ -816,6 +816,12 @@ describe 'Assets' do
     def render_game(jsonfile, action_count, string)
       data = JSON.parse(File.read(jsonfile))
       render_game_at_action(data, action_count, string)
+    end
+
+    it 'shows the bankruptcy threshold and round tracker for 22Mars' do
+      data = JSON.parse(File.read('spec/fixtures/22Mars/31.json'))
+      expected = ['Every player is bankrupt', '!!Any player is bankrupt', 'SR 1', 'OR 11', '✘/✔']
+      render_game_at_action(data, 5, expected, '#info')
     end
 
     it 'keeps live 22Mars priority bids out of the game data tools until they are revealed' do
