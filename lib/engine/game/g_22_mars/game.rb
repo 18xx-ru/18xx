@@ -49,7 +49,6 @@ module Engine
 
         SELL_AFTER = :any_time
         SELL_BUY_ORDER = :sell_buy
-        SELL_MOVEMENT = :down_share
         HOME_TOKEN_TIMING = :float
 
         CLOSED_CORP_RESERVATIONS_REMOVED = false
@@ -286,9 +285,16 @@ module Engine
           to = @edge_stops[connection['to']]
           return connection if !from && !to
 
+          # The track may have been walked from either end of the segment.
+          hexes = connection['hexes']
+          if (from && !from.hex.neighbors.value?(hex_by_id(hexes.first))) ||
+             (to && !to.hex.neighbors.value?(hex_by_id(hexes.last)))
+            hexes = hexes.reverse
+          end
+
           {
             'from' => from&.signature || connection['from'],
-            'hexes' => [from&.hex&.id, *connection['hexes'], to&.hex&.id].compact,
+            'hexes' => [from&.hex&.id, *hexes, to&.hex&.id].compact,
             'to' => to&.signature || connection['to'],
           }
         end
@@ -301,13 +307,21 @@ module Engine
         end
 
         def revenue_for(route, stops)
+          stop_revenues(route, stops).sum
+        end
+
+        def stop_revenues(route, stops)
           values = stops.map { |stop| stop_revenue(route, stop) }
-          bonus = case route.train.name
-                  when '7' then [values.first, values.last].max
-                  when '8' then values.first + values.last
-                  else 0
-                  end
-          values.sum + bonus
+          return values if values.size < 2
+
+          case route.train.name
+          when '7'
+            values[values.first >= values.last ? 0 : -1] *= 2
+          when '8'
+            values[0] *= 2
+            values[-1] *= 2
+          end
+          values
         end
 
         def stop_revenue(route, stop)
