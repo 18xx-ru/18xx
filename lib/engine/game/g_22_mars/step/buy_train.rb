@@ -21,12 +21,12 @@ module Engine
           end
 
           def room?(entity, shell = nil)
-            super || can_rust?(entity)
+            super || can_rust?(entity.trains)
           end
 
-          def can_rust?(entity)
+          def can_rust?(trains)
             train = @depot.min_depot_train
-            train && entity.trains.any? { |t| @game.rust?(t, train) }
+            train && trains.any? { |t| @game.rust?(t, train) }
           end
 
           def buyable_trains(entity)
@@ -42,7 +42,10 @@ module Engine
             return trains unless room.positive?
 
             others = other_trains(entity)
-            others.reject!(&:operated) if (room == 1 || (@depot.empty? && entity.cash == 1)) && must_buy_train?(entity)
+            if must_buy_train?(entity)
+              others.reject!(&:operated) if @depot.empty? && entity.cash == 1
+              others.reject! { |t| t.operated && !can_rust?(entity.trains + [t]) } if room == 1
+            end
             trains + others
           end
 

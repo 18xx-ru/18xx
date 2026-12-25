@@ -135,6 +135,26 @@ describe Engine::Game::G22Mars::Game do
     expect(other.trains).to be_empty
   end
 
+  it 'allows a third used train when the next depot purchase will rust it' do
+    used = game.depot.upcoming.select { |t| t.name == '3' }.first(2) + [game.depot.upcoming.first]
+    used.each { |train| game.buy_train(other, train, :free) }
+    game.depot.upcoming.take_while { |t| t.name != '4' }.each { |t| game.depot.forget_train(t) }
+    game.phase.next!
+    corporation.set_cash(283, game.bank)
+    step = train_round
+    used.each do |train|
+      train.operated = true
+      buy(train, 1)
+    end
+
+    replacement = game.depot.min_depot_train
+    expect(step.buyable_trains(corporation)).to eq([replacement])
+    buy(replacement)
+    expect(used.last.rusted).to be(true)
+    expect(corporation.runnable_trains).to eq([replacement])
+    expect(corporation.trains.size).to eq(3)
+  end
+
   it 'stops emergency sales as soon as the corporation can pay for the depot train' do
     corporation.set_cash(0, game.bank)
     ceo.set_cash(0, game.bank)
