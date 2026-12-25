@@ -241,6 +241,7 @@ module Engine
         def check_revolt!
           return if revolt_happened? || !self.class::REVOLT_ROUNDS.cover?(@or)
 
+          @game_timeline = nil
           if @or == @revolt_round
             @log << '-- Red cube! Convict colonies revolt. Revolt cards are now available. --'
             @revolt_happened = true
@@ -409,28 +410,20 @@ module Engine
           true
         end
 
-        def progress_information
-          [
-            { type: :PRE },
-            { type: :SR, name: '1' },
-            { type: :OR, name: '1' },
-            { type: :OR, name: '2' },
-            { type: :SR, name: '2' },
-            { type: :OR, name: '3' },
-            { type: :OR, name: '4' },
-            { type: :SR, name: '3' },
-            { type: :OR, name: '5', value: draw_revolt_marker(5) },
-            { type: :OR, name: '6', value: draw_revolt_marker(6) },
-            { type: :SR, name: '4' },
-            { type: :OR, name: '7', value: draw_revolt_marker(7) },
-            { type: :OR, name: '8', value: draw_revolt_marker(8) },
-            { type: :SR, name: '5' },
-            { type: :OR, name: '9' },
-            { type: :OR, name: '10' },
-            { type: :SR, name: '6' },
-            { type: :OR, name: '11' },
-            { type: :End },
-          ]
+        def game_timeline
+          return @game_timeline if @game_timeline
+
+          cells = [{ type: :PRE }]
+          (1..self.class::LAST_OR).each do |number|
+            cells << { type: :SR, label: "SR #{(number + 1) / 2}" } if number.odd?
+            cells << { type: :OR, label: "OR #{number}", value: draw_revolt_marker(number) }
+          end
+          cells << { type: :End }
+          @game_timeline = Timeline.new([cells], self.class::TIMELINE_TYPES, self)
+        end
+
+        def timeline_step
+          @finished ? game_timeline.width - 1 : super
         end
 
         def draw_revolt_marker(number)

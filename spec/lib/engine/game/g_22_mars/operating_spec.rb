@@ -83,11 +83,26 @@ describe Engine::Game::G22Mars::Game do
     game.process_action(Engine::Action::Pass.new(other)).maybe_raise!
     expect(game.finished).to be(true)
     expect(game.game_end_reason).to eq(:stock_market)
+    expect(game.game_timeline.current_cell.type).to eq(:End)
+  end
+
+  it 'marks revolt draws on the timeline only as they happen' do
+    game.instance_variable_set(:@revolt_round, 6)
+    draws = lambda do
+      game.game_timeline.rows.first.select { |cell| cell.type == :OR }.map(&:value).compact
+    end
+    expect(game.game_timeline.current_cell.type).to eq(:PRE)
+    expect(draws.call).to eq(%w[✘/✔ ✘/✔ ✘/✔ ✔])
+    game.new_operating_round while game.or < 5
+    expect(draws.call).to eq(%w[✘ ✘/✔ ✘/✔ ✔])
+    game.new_operating_round
+    expect(draws.call).to eq(%w[✘ ✔ — —])
   end
 
   it 'runs six priority auctions and eleven operating rounds even if nobody starts a corporation' do
     3.times { game.process_action(Engine::Action::Pass.new(game.current_entity)).maybe_raise! }
-    6.times do
+    6.times do |index|
+      expect(game.game_timeline.current_cell.label).to eq("SR #{index + 1}")
       3.times { game.process_action(Engine::Action::BlindBid.new(game.current_entity, bids: [0])).maybe_raise! }
       3.times { game.process_action(Engine::Action::Pass.new(game.current_entity)).maybe_raise! }
     end
@@ -95,5 +110,6 @@ describe Engine::Game::G22Mars::Game do
     expect(game.revolt_happened?).to be(true)
     expect(game.finished).to be(true)
     expect(game.game_end_reason).to eq(:fixed_round)
+    expect(game.game_timeline.current_cell.type).to eq(:End)
   end
 end
