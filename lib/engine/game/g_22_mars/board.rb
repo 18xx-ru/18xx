@@ -47,7 +47,8 @@ module Engine
             coords = {}
             order.each_with_index do |region, index|
               center, *outer = regions[index]
-              outer.rotate!(rand % 6) unless legacy_fixed_map
+              # As in 18ESP, skip the low bits of the seeded generator. Its lowest bit alternates.
+              outer.rotate!((rand >> 12) % outer.size) unless legacy_fixed_map
               coords.merge!(region.zip([center, *outer]).to_h)
             end
             coords
