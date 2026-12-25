@@ -196,7 +196,7 @@ module Engine
         def setup
           setup_board
           @or = 0
-          @revolt_round = self.class::REVOLT_ROUNDS.first + (rand % self.class::REVOLT_ROUNDS.size)
+          @revolt_round = self.class::REVOLT_ROUNDS.first + ((rand >> 12) % self.class::REVOLT_ROUNDS.size)
         end
 
         def init_round

@@ -11,7 +11,7 @@ module Engine
             sym: 'VEP',
             type: :revolt,
             value: 0,
-            desc: 'Use once to increase the value of every tourist colony token (T) on the board by +10c.'\
+            desc: 'After revolt, use once at the start of an operating turn to add 10c to every tourist colony (T).'\
                   ' This increase applies to all trains stopping at T colonies.',
             color: :red,
             text_color: :white,

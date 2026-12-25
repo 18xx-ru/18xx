@@ -105,6 +105,19 @@ describe Engine::Game::G22Mars::Game do
     expect(first.edge_stops.transform_values(&:signature)).to eq(game.edge_stops.transform_values(&:signature))
   end
 
+  it 'does not reveal the parity of the revolt round through region rotations' do
+    regions = described_class::REGIONS
+    draws = Hash.new { |hash, parity| hash[parity] = [] }
+    32.times do |seed|
+      seeded = described_class.new(%w[A B C D], seed: seed)
+      positions = seeded.board_coordinates
+      first = regions.find { |region| positions[region.first] == regions.first.first }
+      rotation = regions.first.drop(1).index(positions[first[1]])
+      draws[rotation.even?] << seeded.instance_variable_get(:@revolt_round)
+    end
+    [true, false].each { |parity| expect(draws[parity].uniq.sort).to eq([5, 6, 7, 8]) }
+  end
+
   %w[CC6 CC9].product(%w[CC14 CC15]).each do |green, brown|
     it "keeps both clusters connected through #{green}, #{brown} and CC17" do
       company = game.corporation_by_id('SRC')
