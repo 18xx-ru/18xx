@@ -54,6 +54,16 @@ describe Engine::Game::G22Mars::Game do
     game.revolt_colonies!
   end
 
+  it 'provides the printed tile supply, including the park and military base' do
+    expect(game.tiles.map(&:color).tally).to eq(yellow: 25, green: 28, brown: 18, gray: 7, black: 1)
+  end
+
+  it 'preserves the printed order around the outpost in the TRE region under rotation' do
+    rotated = described_class.new(%w[A B C D], seed: 31)
+    ring = %w[D9 C8 C6 D5 E6 E8].map { |id| rotated.hex_by_id(rotated.board_coordinates.fetch(id)) }
+    expect(ring.map { |hex| hex.tile.cities.size }).to eq([1, 1, 2, 0, 2, 0])
+  end
+
   it 'reproduces a hotseat map from the entered seed independently of the game ID' do
     players = %w[A B C D]
     saved = {
@@ -95,6 +105,26 @@ describe Engine::Game::G22Mars::Game do
     expect(first.edge_stops.transform_values(&:signature)).to eq(game.edge_stops.transform_values(&:signature))
   end
 
+  %w[CC6 CC9].product(%w[CC14 CC15]).each do |green, brown|
+    it "keeps both clusters connected through #{green}, #{brown} and CC17" do
+      company = game.corporation_by_id('SRC')
+      start(company)
+      hex = game.hex_by_id(company.coordinates)
+      hex.lay(game.tiles.find { |tile| tile.name == green })
+      4.times { game.phase.next! }
+
+      [brown, 'CC17'].each do |name|
+        exits = company.tokens.first.city.exits
+        operate(step::Track)
+        tile = lay(company, hex, name)
+
+        expect(company.tokens.first.city.exits).to include(*exits)
+        expect(tile.paths.all?(&:city)).to be(true)
+        expect(tile.cities.map { |city| city.exits.size }.sort).to eq([2, name == brown ? 3 : 4])
+      end
+    end
+  end
+
   it 'requires laying on an unbuilt home and lets the first C-C builder move both home markers' do
     company = game.corporation_by_id('SRC')
     reservation = game.corporation_by_id('REX')
@@ -118,6 +148,43 @@ describe Engine::Game::G22Mars::Game do
     expect(company.placed_tokens.first.city.exits).to include(*original_exits)
     start(reservation)
     expect(reservation.placed_tokens.first.city).not_to eq(company.placed_tokens.first.city)
+  end
+
+  it 'allows a first yellow lay under a revolt token but prevents a later upgrade' do
+    start(corporation)
+    home = game.hex_by_id(corporation.coordinates)
+    home.lay(game.tiles.find { |tile| tile.name == 'M3' })
+    hex = game.hex_by_id('E6')
+    token = place(hex.tile.cities.first, corporation, :convict)
+    revolt
+    game.phase.next!
+    round = operate(step::ColonySlots, step::Track)
+
+    expect(round.active_step.available_hex(corporation, home)).to be_nil
+    lay(corporation, hex, 'CC1')
+    round.process_action(Engine::Action::Choose.new(corporation, choice: '10'))
+    expect(token.hex).to eq(hex)
+    expect(game.revolting?(token.city)).to be(true)
+    expect(token.city.blocks?(corporation)).to be(true)
+    expect((hex.tile.cities - [token.city]).first.blocks?(corporation)).to be(false)
+
+    track = operate(step::ColonySlots, step::Track).active_step
+    expect(track.upgradeable_tiles(corporation, hex)).to be_empty
+    expect(track.upgradeable_tiles(corporation, home)).not_to be_empty
+  end
+
+  it 'blocks through routes even when the first track is laid after the revolt' do
+    start(corporation)
+    hex = game.hex_by_id('C8')
+    token = place(hex.tile.cities.first, corporation, :convict)
+    revolt
+    round = operate(step::ColonySlots, step::Track)
+    tile = game.tiles.find { |t| t.name == 'M1' }
+    round.process_action(Engine::Action::LayTile.new(corporation, tile: tile, hex: hex, rotation: 1))
+
+    left, right = game.edge_stops.values_at('outpost-3', 'outpost-4')
+    expect(route_through(left, token.city).revenue).to eq(10)
+    expect { route_through(left, token.city, right).revenue }.to raise_error(Engine::GameError, /Route is not connected/)
   end
 
   it 'offers Infrastructure Push one color early and spends the permit as the normal track action' do

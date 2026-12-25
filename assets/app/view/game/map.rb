@@ -97,7 +97,9 @@ module View
           top = (@tile_selector.y + map_y) * @scale
           selector =
             if @tile_selector.is_a?(Lib::TokenSelector)
-              # 1882
+              x, y = Hex.coordinates(@tile_selector.hex, @start_pos)
+              left += x * @scale
+              top += y * @scale
               h(TokenSelector, zoom: map_zoom)
             elsif @tile_selector.role != :map
               # Tile selector not for the map

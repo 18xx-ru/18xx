@@ -7,20 +7,16 @@ module Engine
         ASSIGNMENT_TOKENS = { 'PC' => '/icons/22Mars/paradise.svg' }.freeze
         REVOLT_COST = 20
 
-        # Shuffle in rulebook order (§13) so a saved seed reproduces the same deal.
-        PERMIT_ORDER = %w[MAA MAG AAP LT PC RF GD IP TA PH].freeze
-
         attr_reader :opening_permits
 
         def setup_cards
           revolts, permits = @companies.partition(&:revolt?)
           permits.reject! { |card| card.mining? && !mining_areas.key?(card.id) }
-          permits.sort_by! { |card| self.class::PERMIT_ORDER.index(card.id) }
           permits = permits.sort_by { rand }
           @opening_permits = permits.shift(@players.size)
           mines, others = permits.partition(&:mining?)
-          remaining = revolts + mines
-          remaining.concat(others.take(@corporations.size - remaining.size))
+          revolts = revolts.sort_by { rand }.take(@corporations.size - 4) if reduced?
+          remaining = revolts + mines + others.take(4 - mines.size)
           @companies = @opening_permits + remaining
           remaining.sort_by { rand }.zip(@corporations).each { |card, corp| assign_card!(card, corp) }
         end
@@ -70,6 +66,11 @@ module Engine
 
         def hyperdrive?(train)
           @hyperdrive == train
+        end
+
+        def train_purchase_name(train)
+          name = hyperdrive?(train) ? "#{train.name} + Hyperdrive" : train.name
+          train.operated ? "#{name} (used)" : name
         end
 
         def buy_train(operator, train, price = nil)

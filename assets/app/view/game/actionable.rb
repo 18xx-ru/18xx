@@ -104,6 +104,18 @@ module View
           end
         end
 
+        # The local history has placeholders for the other players' unrevealed bids.
+        if action.type == 'blind_bid' && @game.round.active_step.respond_to?(:sealed_bid_ids) &&
+           !hotseat? && participant? && !@game_data.dig('settings', 'pin')
+          return @connection.safe_post(GameManager.url(@game_data, '/action'), action.to_h) do |data|
+            next unless GameManager.newer_game?(store['game'], data)
+
+            clear_ui_state
+            store(:game_data, data, skip: true)
+            store(:game, @game.clone(data['actions']))
+          end
+        end
+
         game = @game.process_action(action, add_auto_actions: true).maybe_raise!
 
         @game_data[:actions] << action.to_h
