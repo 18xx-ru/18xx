@@ -73,6 +73,44 @@ describe Engine::Game::G22Mars::Game do
     expect(corporation.runnable_trains.size).to eq(1)
   end
 
+  it 'requires a runnable train from the same CEO when the depot is empty' do
+    train = game.depot.upcoming.first
+    game.buy_train(other, train, :free)
+    game.depot.upcoming.dup.each { |t| game.depot.forget_train(t) }
+
+    expect(game.must_buy_train?(corporation)).to be(false)
+    other.owner = ceo
+    step = train_round
+    expect(step.current_actions).to eq(['buy_train'])
+    expect(step.buyable_trains(corporation)).to eq([train])
+    train.operated = true
+    expect(game.must_buy_train?(corporation)).to be(false)
+  end
+
+  it 'reserves the last credit for a runnable train when the depot is empty' do
+    used, fresh = game.depot.upcoming.first(2)
+    other.owner = ceo
+    [used, fresh].each { |train| game.buy_train(other, train, :free) }
+    game.depot.upcoming.dup.each { |train| game.depot.forget_train(train) }
+    corporation.set_cash(20, game.bank)
+    step = train_round
+    used.operated = true
+
+    expect(step.spend_minmax(corporation, used)).to eq([1, 19])
+    expect { buy(used, 20) }.to raise_error(Engine::GameError, /spend/)
+    buy(used, 19)
+    expect(step.current_actions).to eq(['buy_train'])
+    buy(fresh, 1)
+    expect(corporation.runnable_trains).to eq([fresh])
+  end
+
+  it 'ends the game for bankruptcy only when every player has gone bankrupt' do
+    game.players.take(2).each { |player| player.bankrupt = true }
+    expect(game.bankruptcy_limit_reached?).to be(false)
+    game.players.last.bankrupt = true
+    expect(game.bankruptcy_limit_reached?).to be(true)
+  end
+
   it 'allows a purchase at the train limit only when it immediately rusts a train' do
     old_trains = game.depot.upcoming.first(4)
     old_trains.first(2).each { |train| game.buy_train(corporation, train, :free) }
@@ -95,6 +133,26 @@ describe Engine::Game::G22Mars::Game do
     expect(old_trains.map(&:rusted)).to eq([true] * old_trains.size)
     expect(corporation.trains).to eq([replacement])
     expect(other.trains).to be_empty
+  end
+
+  it 'allows a third used train when the next depot purchase will rust it' do
+    used = game.depot.upcoming.select { |t| t.name == '3' }.first(2) + [game.depot.upcoming.first]
+    used.each { |train| game.buy_train(other, train, :free) }
+    game.depot.upcoming.take_while { |t| t.name != '4' }.each { |t| game.depot.forget_train(t) }
+    game.phase.next!
+    corporation.set_cash(283, game.bank)
+    step = train_round
+    used.each do |train|
+      train.operated = true
+      buy(train, 1)
+    end
+
+    replacement = game.depot.min_depot_train
+    expect(step.buyable_trains(corporation)).to eq([replacement])
+    buy(replacement)
+    expect(used.last.rusted).to be(true)
+    expect(corporation.runnable_trains).to eq([replacement])
+    expect(corporation.trains.size).to eq(3)
   end
 
   it 'stops emergency sales as soon as the corporation can pay for the depot train' do

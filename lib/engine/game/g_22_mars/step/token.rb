@@ -57,11 +57,10 @@ module Engine
             action.token = token
             super
             @game.update_colony_logos(token)
-            if slot && city.tokens[slot] != token
-              city.delete_token!(token)
-              city.tokens[slot] = token
-            end
-            @log << "#{entity.name} establishes a #{token.type} colony on #{city.hex.id}"
+            return if !slot || city.tokens[slot] == token
+
+            city.delete_token!(token)
+            city.tokens[slot] = token
           end
 
           private

@@ -116,6 +116,19 @@ describe Engine::Game::G22Mars::Game do
     expect(loaded.revenue).to eq(40)
   end
 
+  it 'restores older outpost chains walked in the opposite direction to their endpoints' do
+    city = station('D7', 3)
+    city.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
+    game.hex_by_id('D5').lay(game.tiles.find { |tile| tile.name == '9' })
+    town = game.edge_stops.fetch('outpost-C')
+    saved = Engine::Action::RunRoutes.new(corporation, routes: [run([city, town], 2)]).to_h
+
+    [[city.signature, %w[D5 D7], 'outpost-C'], ['outpost-C', %w[D7 D5], city.signature]].each do |from, hexes, to|
+      saved['routes'].first['connections'] = [{ 'from' => from, 'hexes' => hexes, 'to' => to }]
+      expect(submit(saved).revenue).to eq(40)
+    end
+  end
+
   it 'can run to an outpost when only one side has laid track' do
     left = station('D5', 2)
     left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)

@@ -63,13 +63,14 @@ describe Engine::Game::G22Mars::Game do
     route
   end
 
-  it 'deals eligible mines, four revolt cards and one card per charter and player on either map' do
-    [%w[A B], %w[A B C], %w[A B C D]].each do |names|
-      g = described_class.new(names, seed: 7)
+  it 'keeps four charter permits and all eligible mines on both board sizes' do
+    [[2, []], [2, [:olympus_mons]], [3, [:three_regions]], [3, []], [4, []]].each do |count, options|
+      names = %w[A B C D].take(count)
+      g = described_class.new(names, seed: 7, optional_rules: options)
       expect(g.opening_permits.size).to eq(names.size)
       expect(g.opening_permits.none?(&:revolt?)).to be(true)
       expect(g.corporations.map { |c| c.companies.size }.uniq).to eq([1])
-      expect(g.companies.count(&:revolt?)).to eq(4)
+      expect(g.corporations.flat_map(&:companies).count { |card| !card.revolt? }).to eq(4)
       expect(g.companies.select(&:mining?).map(&:id)).to match_array(g.mining_areas.keys)
       expect(g.companies_to_payout).to be_empty
     end

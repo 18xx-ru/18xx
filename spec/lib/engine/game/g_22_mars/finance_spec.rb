@@ -56,6 +56,33 @@ describe Engine::Game::G22Mars::Game do
     expect(game.current_entity).to be(third)
   end
 
+  it 'can replay a pending auction without publishing bid amounts' do
+    bid(5, 12)
+    ids = game.round.active_step.sealed_bid_ids
+    expect(ids).to eq([4, 5])
+    hidden = game.raw_actions.map { |a| ids.include?(a['id']) ? a.merge('bids' => [0]) : a }
+    pending = game.clone(hidden)
+    expect(pending.current_entity.id).to eq(game.current_entity.id)
+    expect(pending.players.map(&:cash)).to eq(game.players.map(&:cash))
+    bid(10)
+    expect(game.round.active_step).not_to respond_to(:sealed_bid_ids)
+    expect(pending.clone(game.raw_actions).players.map(&:cash)).to eq(game.players.map(&:cash))
+  end
+
+  it 'runs a programmed share pass after revealing the priority order and replays it once' do
+    act(Engine::Action::ProgramSharePass.new(buyer, unconditional: true))
+    bid(10, 0)
+    action = Engine::Action::BlindBid.new(game.current_entity, bids: [0])
+    game.process_action(action, add_auto_actions: true).maybe_raise!
+
+    expect(action.auto_actions.map(&:entity)).to eq([buyer])
+    expect(action.auto_actions.first).to be_a(Engine::Action::Pass)
+    expect(game.current_entity).not_to be(buyer)
+    replay = game.clone(game.raw_actions).maybe_raise!
+    expect(replay.current_entity.id).to eq(game.current_entity.id)
+    expect(replay.players.map(&:cash)).to eq(game.players.map(&:cash))
+  end
+
   it 'rejects bids outside the player’s available cash' do
     expect { bid(buyer.cash + 1) }.to raise_error(Engine::GameError, /available cash/)
   end
@@ -115,6 +142,19 @@ describe Engine::Game::G22Mars::Game do
     expect(game.round.active_step.can_buy?(buyer, game.share_pool.shares_of(corporation).first.to_bundle)).to be(false)
   end
 
+  it 'cannot put the CEO certificate into the market while keeping shares or sell one certificate twice' do
+    start(corporation, buyer)
+    2.times { corporation.ipo_shares.first.transfer(buyer) }
+    2.times { corporation.ipo_shares.first.transfer(seller) }
+    bid(10, 5, 0)
+    regular = buyer.shares_of(corporation).last
+    step = game.round.active_step
+
+    expect(step.can_sell?(buyer, corporation.presidents_share.to_bundle)).to be(false)
+    expect(step.can_sell?(buyer, Engine::ShareBundle.new([regular, regular]))).to be(false)
+    expect(game.sellable_bundles(buyer, corporation).map(&:percent)).to eq([20, 40, 60])
+  end
+
   it 'assesses the printed tax table for each corporation independently' do
     start(corporation, buyer)
     start(other, buyer)
@@ -170,8 +210,25 @@ describe Engine::Game::G22Mars::Game do
     expect(step.redeemable_shares(corporation)).to be_empty
     game.round.process_action(Engine::Action::SellShares.new(corporation, shares: corporation.shares_of(other)))
     expect(other.share_price.price).to eq(50)
-    expect(step.redeemable_shares(corporation)).to be_empty
+    expect(game.current_entity).to be(other)
     expect(game.share_pool.percent_of(other)).to eq(20)
+  end
+
+  it 'counts sales of investments and own shares against the same voluntary limit' do
+    start(corporation, buyer, 90)
+    start(other, seller)
+    corporation.ipo_shares.first.transfer(buyer)
+    investment = other.ipo_shares.first
+    investment.transfer(corporation)
+    trade_shares
+    step = game.round.active_step
+
+    game.round.process_action(Engine::Action::SellShares.new(corporation, shares: [investment]))
+    expect(step.issuable_shares(corporation).map(&:percent)).to eq([20])
+    expect(step.redeemable_shares(corporation)).to be_empty
+    game.round.process_action(Engine::Action::SellShares.new(corporation, shares: corporation.ipo_shares.first))
+    expect(game.current_entity).to be(other)
+    expect(game.issuable_shares(corporation)).not_to be_empty
   end
 
   it 'caps voluntary treasury sales by the CEO holding and keeps emergency sales available' do
