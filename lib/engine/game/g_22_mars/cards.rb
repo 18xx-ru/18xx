@@ -4,7 +4,10 @@ module Engine
   module Game
     module G22Mars
       module Cards
-        attr_reader :opening_permits
+        ASSIGNMENT_TOKENS = { 'PC' => '/icons/22Mars/paradise.svg' }.freeze
+        REVOLT_COST = 20
+
+        attr_reader :opening_permits, :vip_evacuation
 
         def setup_cards
           revolts, permits = @companies.partition(&:revolt?)
@@ -65,6 +68,11 @@ module Engine
           @hyperdrive == train
         end
 
+        def train_purchase_name(train)
+          name = hyperdrive?(train) ? "#{train.name} + Hyperdrive" : train.name
+          train.operated ? "#{name} (used)" : name
+        end
+
         def buy_train(operator, train, price = nil)
           super
           assign_card!(company_by_id('PH'), operator) if hyperdrive?(train)
@@ -78,6 +86,39 @@ module Engine
           super
         end
 
+        def card_bonus(corporation, stop)
+          value = 0
+          if stop.city?
+            value += 10 if stop.hex.assigned?('PC')
+            value += 10 if stop == @robot_factory&.city
+            value += 10 * stop.tokens.count { |t| t&.type == :tourist } if @vip_evacuation
+          end
+          if labor_stop?(stop)
+            card = company_by_id('LT')
+            value += 10 if card&.owner == corporation && (card.activated? || @round.labor_transports)
+          end
+          value
+        end
+
+        def labor_stop?(stop)
+          stop.tile&.name == 'AAP' || (stop.city? && (stop.hex.assigned?('PC') || stop == @robot_factory&.city))
+        end
+
+        def use_labor_transports!(corporation, routes)
+          return unless @round.labor_transports
+          return unless routes.any? { |r| r.visited_stops.any? { |stop| labor_stop?(stop) } }
+
+          card = company_by_id('LT')
+          card.revenue = 0
+          @log << "#{corporation.name} activates #{card.name}"
+        end
+
+        def place_paradise!(card, hex)
+          hex.assign!(card.id)
+          @log << "#{card.owner.name} puts #{card.name} on #{hex.id}"
+          card.close!
+        end
+
         def place_factory!(card, city, extra)
           factory = Corporation.new(sym: card.id, name: card.name, logo: '22Mars/RF', tokens: [])
           @robot_factory = Token.new(factory, type: :robot)
@@ -85,6 +126,63 @@ module Engine
           @log << "#{card.owner.name} puts #{card.name} #{extra ? 'under a colony' : 'in a slot'} on #{city.hex.id}"
           card.close!
           @graph.clear_graph_for_all
+        end
+
+        def remove_depot_train!(card, train)
+          @depot.forget_train(train)
+          @depot.forget_train(@depot.upcoming.find { |t| t.name == '4R' }) if train.name == '4'
+          @log << "#{card.owner.name} uses #{card.name} to remove a #{train.name} train"
+          card.close!
+        end
+
+        def move_colony!(card, token, city)
+          @log << "#{card.name} moves the #{token.corporation.name} #{token.type} token from #{token.hex.id} to #{city.hex.id}"
+          if token.type == :normal
+            @relocated_corporation = token.corporation
+            @vacated_home = token.city
+          end
+          token.move!(city)
+          card.close!
+          @graph.clear_graph_for_all
+        end
+
+        def evacuate_vips!(card)
+          @log << "#{card.owner.name} activates #{card.name}. Each tourist token is worth an extra 10c"
+          @vip_evacuation = card
+          card.close!
+        end
+
+        def show_map_legend?
+          !!@vip_evacuation
+        end
+
+        def map_legend(*_args)
+          [
+            { style: { margin: '0.5rem 0', border: '1px solid' } },
+            [{ text: @vip_evacuation.name }],
+            [{ text: 'All trains earn +10c per tourist token' }],
+          ]
+        end
+
+        def use_revolt_card!(card, token, flip: false)
+          card.owner.spend(REVOLT_COST, @bank)
+          @log << "#{card.owner.name} pays #{format_currency(REVOLT_COST)} for #{card.name}"
+          case card.id
+          when 'SFO'
+            token.city.tokens.compact.select { |t| t.type == :revolt }.each { |t| remove_colony!(t) }
+          when 'SR'
+            if flip
+              token.type = :convict
+              token.status = nil
+              @log << "#{token.corporation.name} restores a convict token on #{token.hex.id}"
+              @graph.clear_graph_for_all
+            else
+              remove_colony!(token)
+            end
+          when 'TE'
+            remove_colony!(token)
+          end
+          card.close!
         end
 
         def remove_colony!(token)

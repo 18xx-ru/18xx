@@ -207,6 +207,8 @@ module Engine
           Engine::Round::Operating.new(self, [
             G22Mars::Step::ColonySlots,
             G22Mars::Step::AmusementPark,
+            G22Mars::Step::SpecialChoose,
+            G22Mars::Step::RevoltCards,
             G22Mars::Step::Revolt,
             G22Mars::Step::TradeShares,
             G22Mars::Step::BuyTrain,
@@ -214,6 +216,7 @@ module Engine
             G22Mars::Step::Route,
             G22Mars::Step::Dividend,
             G22Mars::Step::Token,
+            G22Mars::Step::UseCards,
           ], round_num: round_num)
         end
 
@@ -394,7 +397,7 @@ module Engine
               value += token.type == :convict ? 20 : 10
             end
           end
-          value
+          value + card_bonus(route.corporation, stop)
         end
 
         def map_layer
