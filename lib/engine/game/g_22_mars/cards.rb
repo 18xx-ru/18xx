@@ -7,7 +7,7 @@ module Engine
         ASSIGNMENT_TOKENS = { 'PC' => '/icons/22Mars/paradise.svg' }.freeze
         REVOLT_COST = 20
 
-        attr_reader :opening_permits
+        attr_reader :opening_permits, :vip_evacuation
 
         def setup_cards
           revolts, permits = @companies.partition(&:revolt?)
