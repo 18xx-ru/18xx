@@ -208,6 +208,9 @@ module View
             )
             process_action(action)
           else
+            return if place_token_step.respond_to?(:available_token_slot?) &&
+                      !place_token_step.available_token_slot?(entity, @city, @slot_index)
+
             # If there's a choice of tokens of different types show the selector, otherwise just place
             next_tokens = place_token_step.available_tokens(entity)
             if next_tokens.size == 1 && place_token_step
@@ -228,12 +231,8 @@ module View
               store(:selected_company, nil, skip: true)
               process_action(action)
             else
-              coords = Hex.coordinates(@tile.hex)
-              coords[0] += @city_render_location[:x] if @city_render_location
-              coords[1] += @city_render_location[:y] if @city_render_location
-
-              store(:tile_selector,
-                    Lib::TokenSelector.new(@tile.hex, coords, @city, @slot_index))
+              offset = @city_render_location ? @city_render_location.values_at(:x, :y) : [0, 0]
+              store(:tile_selector, Lib::TokenSelector.new(@tile.hex, offset, @city, @slot_index))
             end
           end
         end
@@ -250,11 +249,20 @@ module View
         end
 
         def render_slot_icon
-          icon = @city&.slot_icons&.[](@slot_index)
+          icon = @city.slot_icons[@slot_index]
+          transform = ''
+          if icon.loc == :outside && (@token || @reservation)
+            slots = @city.slots(all: true)
+            angle = 360 * @slot_index / slots
+            angle -= 45 if slots == 4
+            angle -= 90 if slots == 2
+            transform = "rotate(#{angle}) translate(0 -#{@radius + ICON_RADIUS}) rotate(#{-angle})"
+          end
 
           h(:image,
             attrs: {
               href: icon.image,
+              transform: transform,
               x: -ICON_RADIUS,
               y: -ICON_RADIUS,
               width: "#{ICON_RADIUS * 2}px",
