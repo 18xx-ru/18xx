@@ -78,26 +78,18 @@ class Api
               halt(403, 'You can only send messages as yourself')
             end
 
-            acting, action = nil
+            acting, action, pending = nil
 
             DB.with_advisory_lock(:action_lock, game.id) do
               if game.settings['pin']
-                action_id = r.params['id']
-                action = r.params.clone
-                # Attribute the action to the authenticated submitter, mirroring
-                # the engine branch below.
-                action['user'] = user.id
-                meta = action['meta']
-                halt(400, 'Game missing metadata') unless meta
-                halt(400, 'Game out of sync') unless actions_h(game).size + 1 == action_id
+                action = record_pinned_action(game, user, r.params)
+                if action['pending_reveal']
+                  game.actions(reload: true)
+                  pending = game.actions_h(include_actions: true, logged_in_user_id: user.id, include_pending: true)
+                  next
+                end
 
-                Action.create(
-                  game: game,
-                  user: user,
-                  action_id: action_id,
-                  action: action,
-                )
-
+                meta = r.params['meta']
                 active_players = meta['active_players']
                 acting = users.select { |u| active_players.include?(u.id) || active_players.include?(u.name) }
 
@@ -128,12 +120,21 @@ class Api
               else
                 engine = Engine::Game.load(game, actions: actions_h(game))
                 prev = acting_users(engine, users)
+                if r.params['type'] == 'blind_bid' && engine.active_step.respond_to?(:sealed_bid_ids)
+                  bid_step = engine.active_step
+                end
 
                 r.params['user'] = user.id
 
-                engine = engine.process_action(r.params, validate_auto_actions: true)
+                # Only the server knows the priority order when the last sealed bid arrives.
+                auto = bid_step ? { add_auto_actions: true } : { validate_auto_actions: true }
+                engine = engine.process_action(r.params, **auto)
                 halt(500, "Illegal action: #{engine.exception}") if engine.exception
                 action = engine.raw_actions.last.to_h
+                if bid_step
+                  action = action.merge('sealed' => true)
+                  action['reveals'] = bid_step.sealed_bid_ids unless bid_step.active?
+                end
 
                 Action.create(
                   game: game,
@@ -145,6 +146,8 @@ class Api
                 acting = set_game_state(game, engine, users) - prev
               end
             end
+
+            next({ actions: pending }) if pending
 
             other_users = users.reject { |u| u.id == user&.id }
             type, user_ids, force =
@@ -164,6 +167,12 @@ class Api
               end
 
             publish_turn(user_ids, game, r.base_url, type, force) unless user_ids.empty?
+            if action['type'] == 'blind_bid' && action['sealed']
+              publish("/game/#{game.id}", id: action['id'], refresh: true)
+              game.actions(reload: true)
+              next game.to_h(include_actions: true, logged_in_user_id: user.id)
+            end
+
             publish("/game/#{game.id}", **action)
 
             game.to_h
@@ -250,6 +259,35 @@ class Api
         end
       end
     end
+  end
+
+  def record_pinned_action(game, user, params)
+    # Pinned clients run their own engine. Commit the last bid before giving that client the amounts
+    # needed to resolve turn order and automatic actions. A dropped connection can retry the same bid.
+    actions = game.actions(reload: true)
+    last = actions.last
+    action = params.merge('user' => user.id)
+    action.delete('pending_reveal')
+    if last&.action&.[]('pending_reveal')
+      halt(400, 'Waiting for the final bidder') unless last.user_id == user.id
+      return last.to_h if action['id'] == last.action_id && action['bids'] == last.action['bids']
+
+      if action['confirm_bid'] != last.action_id || !action['meta']
+        halt(400, "Retry the original bid of #{last.action['bids'].join(', ')}")
+      end
+
+      updated = last.action.to_h.merge('auto_actions' => action['auto_actions'] || [])
+      updated.delete('pending_reveal')
+      return last.update(action: updated).to_h
+    end
+
+    halt(400, 'Game out of sync') unless actions.size + 1 == action['id']
+    if action['type'] == 'blind_bid' && action['sealed'] && action['reveals']
+      action['pending_reveal'] = true
+    else
+      halt(400, 'Game missing metadata') unless action['meta']
+    end
+    Action.create(game: game, user: user, action_id: action['id'], action: action).to_h
   end
 
   def actions_h(game)

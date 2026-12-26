@@ -104,6 +104,11 @@ module View
           end
         end
 
+        # The local history has placeholders for the other players' unrevealed bids.
+        if action.type == 'blind_bid' && @game.round.active_step.respond_to?(:sealed_bid_ids) && !hotseat? && participant?
+          return submit_sealed_bid(action)
+        end
+
         game = @game.process_action(action, add_auto_actions: true).maybe_raise!
 
         @game_data[:actions] << action.to_h
@@ -129,18 +134,7 @@ module View
           Lib::Storage[@game_data[:id]] = @game_data
         elsif participant?
           json = action.to_h
-          if @game_data&.dig('settings', 'pin')
-            meta = {
-              game_result: @game_data[:result],
-              game_status: @game_data[:status],
-              manually_ended: @game_data[:manually_ended],
-              active_players: game.active_players_id,
-              turn: game.turn,
-              round: game.round.name,
-              game_end_reason: @game_data[:game_end_reason],
-            }
-            json['meta'] = meta
-          end
+          json['meta'] = pinned_meta(game) if @game_data&.dig('settings', 'pin')
           @connection.post(GameManager.url(@game_data, '/action'), json) do |data|
             if (error = data['error'])
               store(:flash_opts, "The server did not accept this action due to: #{error}... refreshing.")
@@ -162,6 +156,59 @@ module View
         clear_ui_state
         store(:flash_opts, e.message)
         `setTimeout(function() { self['$store']('game', Opal.nil) }, 10)`
+      end
+
+      def pinned_meta(game)
+        {
+          game_result: game.finished ? game.result : {},
+          game_status: game.finished ? 'finished' : 'active',
+          manually_ended: game.manually_ended,
+          active_players: game.active_players_id,
+          turn: game.turn,
+          round: game.round.name,
+          game_end_reason: game.game_end_reason,
+        }
+      end
+
+      def submit_sealed_bid(action)
+        path = GameManager.url(@game_data, '/action')
+        json = action.to_h
+        if @game_data.dig('settings', 'pin')
+          preview = @game.clone(@game.raw_actions)
+          step = preview.round.active_step
+          preview.process_action(json).maybe_raise!
+          json = preview.raw_actions.last.merge('sealed' => true)
+          if step.active?
+            json['meta'] = pinned_meta(preview)
+          else
+            json['reveals'] = step.sealed_bid_ids
+          end
+        end
+
+        @connection.safe_post(path, json) do |data|
+          if json['reveals']
+            # Pinned games resolve the auction in the client, once the closing bid is recorded.
+            actions = data['actions'].dup
+            closing = actions.pop
+            game = @game.clone(actions).process_action(closing, add_auto_actions: true).maybe_raise!
+            confirmation = {
+              confirm_bid: closing['id'],
+              meta: pinned_meta(game),
+              auto_actions: game.raw_actions.last['auto_actions'],
+            }
+            @connection.safe_post(path, confirmation) { |updated| load_sealed_bids(updated) }
+          else
+            load_sealed_bids(data)
+          end
+        end
+      end
+
+      def load_sealed_bids(data)
+        return unless GameManager.newer_game?(store['game'], data)
+
+        clear_ui_state
+        store(:game_data, data, skip: true)
+        store(:game, @game.clone(data['actions']))
       end
 
       def clear_ui_state
