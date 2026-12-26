@@ -250,6 +250,16 @@ module Engine
           issuable_shares(corporation).select { |bundle| bundle.price - bundle.price_per_share < needed }
         end
 
+        def emergency_issuable_cash(corporation)
+          needed = @depot.min_depot_price - corporation.cash
+          totals = [0]
+          # Sell each issuer's shares together. The most expensive share can be last to cover the shortfall (§9.2).
+          emergency_issuable_bundles(corporation).flat_map(&:shares).uniq.map(&:price).sort.each do |price|
+            totals |= totals.filter_map { |total| total + price if total < needed }
+          end
+          totals.max
+        end
+
         def can_go_bankrupt?(player, corporation, step = @round.active_step)
           return false unless must_buy_train?(corporation)
           return false if corporation.cash + player.cash >= @depot.min_depot_price
