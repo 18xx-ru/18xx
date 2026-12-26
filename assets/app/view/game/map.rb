@@ -42,7 +42,8 @@ module View
       def render
         return h(:div, []) if (@layout = @game.layout) == :none
 
-        @hexes = @show_starting_map ? @game.clone([]).hexes : @game.hexes.dup
+        map_game = @show_starting_map ? @game.clone([]) : @game
+        @hexes = map_game.hexes.dup
 
         axes_hexes = @hexes.reject(&:ignore_for_axes)
         @cols = compute_axes(axes_hexes.map(&:x))
@@ -68,6 +69,9 @@ module View
         routes = @routes
         routes = @historical_routes if routes.none?
 
+        layer = View::Game.const_get(map_game.map_layer) if map_game.respond_to?(:map_layer)
+        @layer_margin = layer ? layer::MARGIN : 0
+        @hexes.select! { |hex| layer.draw_hex?(hex) } if layer
         @hexes.map! do |hex|
           clickable = @show_starting_map ? false : step&.available_hex(entity_or_entities, hex)
           opacity = clickable ? 1.0 : 0.5
@@ -85,6 +89,7 @@ module View
         end
         @hexes.compact!
 
+        @hexes << h(layer, game: map_game, routes: @show_starting_map ? [] : routes, start_pos: @start_pos) if layer
         children = [render_map(routes)]
 
         if current_entity && @tile_selector
@@ -168,20 +173,22 @@ module View
       end
 
       def map_x
-        GAP + FONT_SIZE
+        @layer_margin + GAP + FONT_SIZE
       end
 
       def map_y
-        GAP + (@layout == :flat ? (FONT_SIZE / 2) : FONT_SIZE)
+        @layer_margin + GAP + (@layout == :flat ? (FONT_SIZE / 2) : FONT_SIZE)
       end
 
       def map_size
+        padding = (2 * GAP) + @layer_margin
+        padding += FONT_SIZE / 2 if @layer_margin.positive?
         if @layout == :flat
-          [((((@cols.size * 1.5) + 0.5) * EDGE_LENGTH) + (2 * GAP)) * map_zoom,
-           ((((@rows.size / 2) + 0.5) * SIDE_TO_SIDE) + (2 * GAP)) * map_zoom]
+          [((((@cols.size * 1.5) + 0.5) * EDGE_LENGTH) + padding) * map_zoom,
+           ((((@rows.size / 2) + 0.5) * SIDE_TO_SIDE) + padding) * map_zoom]
         else
-          [(((((@cols.size / 2) + 0.5) * SIDE_TO_SIDE) + (2 * GAP)) + 1) * map_zoom,
-           ((((@rows.size * 1.5) + 0.5) * EDGE_LENGTH) + (2 * GAP)) * map_zoom]
+          [(((((@cols.size / 2) + 0.5) * SIDE_TO_SIDE) + padding) + 1) * map_zoom,
+           ((((@rows.size * 1.5) + 0.5) * EDGE_LENGTH) + padding) * map_zoom]
         end
       end
 
@@ -207,7 +214,7 @@ module View
               axes: @game.axes,
               layout: @layout,
               font_size: FONT_SIZE,
-              gap: GAP,
+              gap: GAP + @layer_margin,
               map_x: map_x,
               map_y: map_y,
               start_pos: @start_pos),
