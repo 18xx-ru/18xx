@@ -40,11 +40,7 @@ module Engine
           endgame: :green,
         }.freeze
 
-        MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
-
         CLOSED_CORP_TOKENS_REMOVED = false
-
-        MUST_BUY_TRAIN = :always
 
         CAPITALIZATION = :incremental
 
@@ -210,6 +206,10 @@ module Engine
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
             G22Mars::Step::TradeShares,
+            G22Mars::Step::BuyTrain,
+            Engine::Step::Track,
+            G22Mars::Step::Route,
+            G22Mars::Step::Dividend,
           ], round_num: round_num)
         end
 
@@ -231,6 +231,41 @@ module Engine
 
         def revolt_happened?
           @revolt_happened
+        end
+
+        def must_buy_train?(entity)
+          return false unless entity.runnable_trains.empty?
+          return true unless @depot.empty?
+
+          # With no depot train left, another CEO may refuse to sell (§9.2).
+          entity.cash.positive? && @depot.other_trains(entity).any? { |t| !t.operated && t.owner.owner == entity.owner }
+        end
+
+        def emergency_issuable_bundles(corporation)
+          return [] unless must_buy_train?(corporation)
+
+          needed = @depot.min_depot_price - corporation.cash
+          return [] unless needed.positive?
+
+          issuable_shares(corporation).select { |bundle| bundle.price - bundle.price_per_share < needed }
+        end
+
+        def emergency_issuable_cash(corporation)
+          needed = @depot.min_depot_price - corporation.cash
+          totals = [0]
+          # Sell each issuer's shares together. The most expensive share can be last to cover the shortfall (§9.2).
+          emergency_issuable_bundles(corporation).flat_map(&:shares).uniq.map(&:price).sort.each do |price|
+            totals |= totals.filter_map { |total| total + price if total < needed }
+          end
+          totals.max
+        end
+
+        def can_go_bankrupt?(player, corporation, step = @round.active_step)
+          return false unless must_buy_train?(corporation)
+          return false if corporation.cash + player.cash >= @depot.min_depot_price
+          return false unless issuable_shares(corporation).empty?
+
+          !can_sell_any?(player, step)
         end
 
         def declare_bankrupt(player)
@@ -301,6 +336,13 @@ module Engine
           return if route.paths.all? { |path| mining_allowed?(route.corporation, path.hex) }
 
           raise GameError, 'A mining permit is required for this route'
+        end
+
+        def route_train_distance(route, train)
+          return super unless hyperdrive?(train)
+          return super unless route&.visited_stops&.any?(&:town?)
+
+          train.distance + 1
         end
 
         def revenue_for(route, stops)
