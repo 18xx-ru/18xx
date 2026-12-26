@@ -185,6 +185,9 @@ describe Engine::Game::G22Mars::Game do
       start
       city = station('D5')
       token = place(city, :miner)
+      tile = game.tiles.find { |t| t.name == 'CC3' }
+      tile.rotate!(3)
+      game.hex_by_id('E6').lay(tile)
       decision = give('GD')
       operate
       expect(chooser.choices_ability(decision)).not_to have_key('D5:0:0')
@@ -195,7 +198,9 @@ describe Engine::Game::G22Mars::Game do
       expect(chooser.choices_ability(decision)).to have_key('D5:0:0')
 
       use(decision, 'D5:0:0')
-      destination = chooser.choices.keys.find { |id| id.start_with?('E6') }
+      expect(chooser.choices.values).to include('H5 S', 'H5 N')
+      destination = tile.cities.first.id
+      expect(chooser.choices[destination]).to eq('E6 N')
       game.round.process_action(Engine::Action::Choose.new(corp, choice: destination))
       expect(token.hex.id).to eq('E6')
       expect(decision).to be_closed
@@ -399,10 +404,16 @@ describe Engine::Game::G22Mars::Game do
     3.times { |i| place(city, :tourist, game.corporations[i]) }
     evacuation = give('TE')
     vip = give('VEP')
+    placement = Engine::Game::G22Mars::Step::Token.new(game, game.round)
+    expect(placement.help).to include('convicts add 20c')
     revolt
     operate
+    expect(placement.description).to eq('Place a Colony (M or T)')
+    expect(placement.help).to include('tourists add 10c')
+    expect(placement.help).not_to include('convicts')
     expect(game.show_map_legend?).to be_falsey
     use(vip, 'activate')
+    expect(placement.help).to include('tourists add 20c')
     expect(game.show_map_legend?).to be(true)
     expect(game.map_legend.flatten).to include({ text: vip.name })
     expect(chooser.choices_ability(vip)).to be_empty

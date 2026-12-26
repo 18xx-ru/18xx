@@ -157,7 +157,7 @@ module Engine
           def location(city)
             return city.hex.id if city.tile.cities.one?
 
-            "#{city.hex.id} cluster #{city.tile.cities.index(city) + 1}"
+            "#{city.hex.id} #{@game.cluster_direction(city)}"
           end
 
           def factory_choices

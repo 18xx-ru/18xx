@@ -8,11 +8,13 @@ module Engine
       module Step
         class Token < Engine::Step::Token
           def description
-            'Place a Colony (M, T or C)'
+            @game.revolt_happened? ? 'Place a Colony (M or T)' : 'Place a Colony (M, T or C)'
           end
 
           def help
-            'Miners and tourists add 10c, convicts add 20c. Match the other colonies in the cluster or place next to a home.'
+            bonuses = "Miners add 10c, tourists add #{@game.vip_evacuation ? 20 : 10}c"
+            bonuses += ', convicts add 20c' unless @game.revolt_happened?
+            "#{bonuses}. Match the other colonies in the cluster or place next to a home."
           end
 
           def can_place_token?(entity)
