@@ -181,6 +181,32 @@ describe Engine::Game::G22Mars::Game do
       expect(game.blocked_by_revolt?(corp)).to be(false)
     end
 
+    it 'allows a normal colony when moving the home opens the first reachable slot' do
+      start
+      game.place_home_token(corp)
+      game.buy_train(corp, game.depot.upcoming.first, :free)
+      decision = give('GD')
+      home = game.tiles.find { |tile| tile.name == 'M3' }
+      clusters = game.tiles.find { |tile| tile.name == 'CC3' }
+      clusters.rotate!(3)
+      game.hex_by_id('C8').lay(home)
+      game.hex_by_id('C6').lay(clusters)
+
+      round = game.operating_round(1)
+      game.instance_variable_set(:@round, round)
+      round.setup
+      3.times { round.process_action(Engine::Action::Pass.new(corp)) }
+      expect(round.actions_for(corp)).not_to include('place_token')
+
+      use(decision, 'D9:0:0')
+      round.process_action(Engine::Action::Choose.new(corp, choice: home.cities.first.id))
+      expect(round.actions_for(corp)).to include('place_token')
+      city = clusters.cities.last
+      round.process_action(Engine::Action::PlaceToken.new(corp, city: city, slot: 0, token_type: :miner))
+      expect(city).to be_tokened_by(corp)
+      expect(round.actions_for(corp)).not_to include('place_token')
+    end
+
     it 'offers Government Decision during colony placement and moves an owned colony' do
       start
       city = station('D5')

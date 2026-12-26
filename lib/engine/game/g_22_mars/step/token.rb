@@ -17,6 +17,9 @@ module Engine
             "#{bonuses}. Match the other colonies in the cluster or place next to a home."
           end
 
+          # A free action such as Government Decision can open the first reachable slot.
+          def skip!; end
+
           def can_place_token?(entity)
             !@round.tokened && @game.token_graph_for_entity(entity).connected_nodes(entity).keys.any? do |city|
               city.city? && !selectable_token_choices(entity, city).empty?
