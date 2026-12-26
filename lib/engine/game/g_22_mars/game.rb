@@ -4,6 +4,8 @@ require_relative '../base'
 require_relative 'meta'
 require_relative 'entities'
 require_relative 'map'
+require_relative 'board'
+require_relative 'cards'
 
 module Engine
   module Game
@@ -12,29 +14,29 @@ module Engine
         include_meta(G22Mars::Meta)
         include Entities
         include Map
+        include Board
+        include Cards
 
-        GAME_END_CHECK = { stock_market: :current_or, fixed_round: :current_or }.freeze
+        GAME_END_CHECK = { bankrupt: :immediate, stock_market: :current_or, fixed_round: :current_or }.freeze
 
-        BANKRUPTCY_ENDS_GAME_AFTER = :all_but_one
+        TRACK_RESTRICTION = :permissive
 
         BANK_CASH = :unlimited
         CURRENCY_FORMAT_STR = '%sc'
 
-        STARTING_CASH = { 2 => 450, 3 => 300, 4 => 225, 5 => 180 }.freeze
+        STARTING_CASH = { 2 => 350, 3 => 260, 4 => 225 }.freeze
 
-        CERT_LIMIT = { 2 => 15, 3 => 12, 4 => 9, 5 => 7 }.freeze
+        CERT_LIMIT = 40
+        PLAYER_VALUE_INCLUDES_COMPANIES = false
 
         CERT_LIMIT_INCLUDES_PRIVATES = false
 
         STOCKMARKET_COLORS = {
           par: :gray,
           multiple_buy: :red,
-          close: :black,
           endgame: :green,
         }.freeze
 
-        # TODO: Aallow swap on EMR to pay taxes in SR
-        EBUY_PRES_SWAP = false
         MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
 
         CLOSED_CORP_TOKENS_REMOVED = false
@@ -45,7 +47,6 @@ module Engine
 
         SELL_AFTER = :any_time
         SELL_BUY_ORDER = :sell_buy
-        SELL_MOVEMENT = :down_share
         HOME_TOKEN_TIMING = :float
 
         CLOSED_CORP_RESERVATIONS_REMOVED = false
@@ -64,10 +65,9 @@ module Engine
           %w[70 80p 90 100 110 120 130 145 160 175 195 215],
           %w[60 70p 80 90 100 110 120 130 145 160 175],
           %w[50 60p 70 80 90 100 110 120 130 145],
-          %w[45 50p 55 65 75 85 95 105],
+          %w[45 50 55 65 75 85 95 105],
           %w[40 45 50 55 65 75],
           %w[35b 40b 45b 50b],
-          %w[0c],
         ].freeze
 
         PHASES = [
@@ -104,7 +104,7 @@ module Engine
           },
           {
             name: '7',
-            on: '7*',
+            on: '7',
             train_limit: 3,
             tiles: %i[yellow green brown gray],
             operating_rounds: 2,
@@ -112,7 +112,7 @@ module Engine
           },
           {
             name: '8',
-            on: '8*',
+            on: '8',
             train_limit: 3,
             tiles: %i[yellow green brown gray black],
             operating_rounds: 2,
@@ -124,83 +124,80 @@ module Engine
           {
             name: '2',
             distance: 2,
-            price: 100,
+            price: 110,
             rusts_on: '4',
             num: 6,
           },
           {
             name: '3',
             distance: 3,
-            price: 170,
+            price: 180,
             rusts_on: '5',
             num: 4,
           },
           {
             name: '4',
             distance: 4,
-            price: 250,
-            rusts_on: '7*',
+            price: 280,
+            rusts_on: '7',
             num: 3,
           },
           {
             name: '5',
             distance: 5,
-            price: 340,
-            rusts_on: '8*',
+            price: 400,
+            rusts_on: '8',
             num: 3,
           },
           {
-            name: '7*',
+            name: '7',
             distance: 6,
-            price: 440,
+            price: 520,
             num: 4,
           },
           {
-            name: '8*',
+            name: '8',
             distance: 6,
-            price: 560,
-            num: 6,
-            discount: { '5' => 160 },
+            price: 660,
+            num: 5,
+          },
+          {
+            name: '4R',
+            distance: 4,
+            price: 320,
+            num: 3,
           },
         ].freeze
 
         # Game specific constants
         LAST_OR = 11
-        FIRST_REVOLT_CHECK_OR = 7
-        LAST_REVOLT_CHECK_OR = 10
+        REVOLT_ROUNDS = (5..8).freeze
 
-        def setup
-          @or = 0
-          @three_or_round = false
-          @revolt_round = determine_revolt_round
+        attr_reader :or
+
+        def reduced?
+          @players.size == 2 || (@players.size == 3 && @optional_rules.intersect?(%i[three_regions olympus_mons]))
         end
 
-        def game_end_check_fixed_round?
-          @or == LAST_OR
+        def num_trains(train)
+          return super - 1 if reduced? && %w[2 7 8].include?(train[:name])
+
+          super
+        end
+
+        # Earlier hotseat saves can store a seed as a string.
+        def initialize_seed(seed)
+          super(seed.to_s.empty? ? nil : seed.to_i)
         end
 
         def setup_preround
-          revolts, permits = @companies.partition(&:revolt?)
-          sorted_permits = permits.sort_by { rand }
-          sorted_revolts = revolts.sort_by { rand }
-
-          @companies = sorted_permits.take(@players.size)
-          assigned_companies = sorted_permits.drop(@players.size) + sorted_revolts
-
-          assigned_companies.zip(@corporations).each do |company, corporation|
-            if corporation
-              company.owner = corporation
-              corporation.companies << company
-              @log << "#{company.name} is assigned to #{corporation.name}"
-            else
-              company.close!
-              @log << "#{company.name} is discarded"
-            end
-          end
+          setup_cards
         end
 
-        def unowned_purchasable_companies
-          @companies
+        def setup
+          setup_board
+          @or = 0
+          @revolt_round = self.class::REVOLT_ROUNDS.first + ((rand >> 12) % self.class::REVOLT_ROUNDS.size)
         end
 
         def init_round
@@ -209,56 +206,26 @@ module Engine
 
         def new_operating_round(round_num = 1)
           @or += 1
-
-          if @or == 9
-            @operating_rounds = 3
-            @three_or_round = true
-          end
-
-          round = super
-
-          check_revolt!
-
-          round
+          @operating_rounds = 1 if @or == self.class::LAST_OR
+          super
         end
 
-        def or_round_finished
-          # In case we get phase change during the last OR set we ensure we have 3 ORs
-          @operating_rounds = 3 if @three_or_round
+        def game_end_check_fixed_round?
+          @or == self.class::LAST_OR
+        end
+
+        def next_round!
+          return end_game!(:fixed_round) if game_end_check_fixed_round?
+
+          super
         end
 
         def revolt_happened?
           @revolt_happened
         end
 
-        def determine_revolt_round
-          (FIRST_REVOLT_CHECK_OR..LAST_REVOLT_CHECK_OR).each do |round|
-            probability = LAST_REVOLT_CHECK_OR - round + 1
-
-            return round if (rand % probability).zero?
-          end
-        end
-
-        def check_revolt!
-          return if @or < FIRST_REVOLT_CHECK_OR || revolt_happened?
-
-          if @or == @revolt_round
-            revolt!
-          else
-            @log << 'Revolt! does not happen'
-          end
-        end
-
-        def revolt!
-          @log << '-- Revolt!'
-          @log << '-- All permits were discarded. You can now use abilities of Revolt! cards.'
-          @log << '-- All Convict bases are now neutral and cities with them generate no revenue.'
-
-          @revolt_happened = true
-
-          @companies.each do |company|
-            company.close! unless abilities(company, :close, on_phase: 'never')
-          end
+        def player_value(player)
+          player.bankrupt ? 0 : super
         end
 
         def ipo_name(_entity = nil)
@@ -267,12 +234,9 @@ module Engine
 
         def timeline
           [
-            'OR 7: Revolt! happens with 25% chance ',
-            'OR 8: Revolt! happens with 33% chance if not happened yet',
-            'OR 9: Revolt! happens with 50% chance if not happened yet',
-            'OR 10: Revolt! happens if not happened yet',
-            'Game ends after OR 11',
-          ].freeze
+            'Draw a revolt cube before ORs 5–8 until the red cube is drawn.',
+            'The game ends after OR 11 or the OR in which a share reaches 300c.',
+          ]
         end
 
         def show_progress_bar?
@@ -289,27 +253,27 @@ module Engine
             { type: :OR, name: '3' },
             { type: :OR, name: '4' },
             { type: :SR, name: '3' },
-            { type: :OR, name: '5' },
-            { type: :OR, name: '6' },
+            { type: :OR, name: '5', value: draw_revolt_marker(5) },
+            { type: :OR, name: '6', value: draw_revolt_marker(6) },
             { type: :SR, name: '4' },
             { type: :OR, name: '7', value: draw_revolt_marker(7) },
             { type: :OR, name: '8', value: draw_revolt_marker(8) },
             { type: :SR, name: '5' },
-            { type: :OR, name: '9', value: draw_revolt_marker(9) },
-            { type: :OR, name: '10', value: draw_revolt_marker(10) },
+            { type: :OR, name: '9' },
+            { type: :OR, name: '10' },
+            { type: :SR, name: '6' },
             { type: :OR, name: '11' },
             { type: :End },
           ]
         end
 
-        def draw_revolt_marker(or_number)
-          if @revolt_happened
-            return '✔' if or_number == @revolt_round
+        def draw_revolt_marker(number)
+          return unless self.class::REVOLT_ROUNDS.include?(number)
+          return '✔' if revolt_happened? && number == @revolt_round
+          return '—' if revolt_happened? && number > @revolt_round
+          return '✘' if number <= @or
 
-            or_number < @revolt_round ? '✘' : '—'
-          else
-            or_number == LAST_REVOLT_CHECK_OR ? '✔' : '✘/✔'
-          end
+          number == self.class::REVOLT_ROUNDS.last ? '✔' : '✘/✔'
         end
 
         def price_movement_chart
@@ -329,6 +293,7 @@ module Engine
 
         def round_description(name, round_number = nil)
           return 'Permit Purchase Round' if name == 'PermitPurchase'
+          return "Operating Round #{@or}" if name == self.class::OPERATING_ROUND_NAME
 
           super
         end

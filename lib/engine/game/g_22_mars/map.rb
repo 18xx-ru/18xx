@@ -1,9 +1,13 @@
 # frozen_string_literal: true
 
+require_relative '../virtual_hexes'
+
 module Engine
   module Game
     module G22Mars
       module Map
+        include VirtualHexes
+
         TILES = {
           '3' => 2,
           '4' => 2,
@@ -123,12 +127,6 @@ module Engine
             'color' => 'yellow',
             'code' => 'label=CC;city=revenue:20;city=revenue:20;path=a:0,b:_0;path=a:3,b:_1',
           },
-          'CC4' => {
-            'count' => 1,
-            'color' => 'green',
-            'code' => 'label=CC;city=revenue:30,loc:0;city=revenue:30,slots:2,loc:2;'\
-                      'path=a:0,b:_0;path=a:4,b:_0;path=a:1,b:_1;path=a:3,b:_1',
-          },
           'CC5' => {
             'count' => 1,
             'color' => 'green',
@@ -216,11 +214,65 @@ module Engine
             'color' => 'green',
             'code' => 'label=AAP;town=revenue:30;path=a:0,b:_0;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0',
           },
+          'MB' => {
+            'count' => 1,
+            'color' => 'black',
+            'code' => 'city=revenue:30,slots:3;'\
+                      'path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;path=a:5,b:_0',
+          },
         }.freeze
+
+        REGIONS = [
+          %w[D7 D9 C8 C6 D5 E6 E8],
+          %w[D13 D15 C14 C12 D11 E12 E14],
+          %w[H7 H9 G8 G6 H5 I6 I8],
+          %w[H13 H15 G14 G12 H11 I12 I14],
+        ].freeze
+
+        MINES = { 'MAG' => 'D13', 'MAA' => 'H15' }.freeze
 
         LOCATION_NAMES = {
           'D13' => 'Mining Area Gamma',
           'H15' => 'Mining Area Alpha',
+          'Z1' => 'outpost-A',
+          'Z2' => 'outpost-B',
+          'Z3' => 'outpost-C',
+          'Z4' => 'outpost-D',
+          'Z5' => 'outpost-E',
+          'Z6' => 'outpost-F',
+          'Z7' => 'outpost-G',
+          'Z8' => 'outpost-H',
+          'Z9' => 'outpost-I',
+          'Z10' => 'outpost-J',
+          'Z11' => 'outpost-4',
+          'Z12' => 'outpost-3',
+          'Z13' => 'outpost-2',
+          'Z14' => 'outpost-1',
+          'Z15' => 'outpost-8',
+          'Z16' => 'outpost-7',
+          'Z17' => 'outpost-6',
+          'Z18' => 'outpost-5',
+        }.freeze
+
+        VIRTUAL_HEXES = {
+          'Z1' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'C6', 3 => 'C14' } },
+          'Z2' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:4,b:_0', neighbors: { 5 => 'D5', 4 => 'D15' } },
+          'Z3' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'D5', 3 => 'D15' } },
+          'Z4' => { tile: 'town=revenue:10;path=a:1,b:_0;path=a:2,b:_0', neighbors: { 1 => 'D5', 2 => 'D15' } },
+          'Z5' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'E6', 3 => 'E14' } },
+          'Z6' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'G6', 3 => 'G14' } },
+          'Z7' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:4,b:_0', neighbors: { 5 => 'H5', 4 => 'H15' } },
+          'Z8' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'H5', 3 => 'H15' } },
+          'Z9' => { tile: 'town=revenue:10;path=a:1,b:_0;path=a:2,b:_0', neighbors: { 1 => 'H5', 2 => 'H15' } },
+          'Z10' => { tile: 'town=revenue:10;path=a:0,b:_0;path=a:3,b:_0', neighbors: { 0 => 'I6', 3 => 'I14' } },
+          'Z11' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C8', 2 => 'I8' } },
+          'Z12' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C8', 1 => 'I8' } },
+          'Z13' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C6', 2 => 'I6' } },
+          'Z14' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C6', 1 => 'I6' } },
+          'Z15' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C14', 2 => 'I14' } },
+          'Z16' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C14', 1 => 'I14' } },
+          'Z17' => { tile: 'town=revenue:10;path=a:4,b:_0;path=a:2,b:_0', neighbors: { 4 => 'C12', 2 => 'I12' } },
+          'Z18' => { tile: 'town=revenue:10;path=a:5,b:_0;path=a:1,b:_0', neighbors: { 5 => 'C12', 1 => 'I12' } },
         }.freeze
 
         HEXES = {
@@ -231,8 +283,8 @@ module Engine
             ['D5'] => '',
             ['D7'] => 'town',
             ['D9'] => 'city=revenue:10',
-            ['E6'] => '',
-            ['E8'] => 'city=revenue:20;city=revenue:20;label=CC',
+            ['E6'] => 'city=revenue:20;city=revenue:20;label=CC',
+            ['E8'] => '',
             # Board 2
             ['C12'] => 'city=revenue:10',
             ['C14'] => 'city=revenue:10',
@@ -259,122 +311,14 @@ module Engine
             ['I14'] => 'city=revenue:10',
           },
           gray: {
-            ['A4'] => 'path=a:4,b:0,lanes:5',
-            %w[A6 A8 A10 A12 A14 K6 K8 K10 K12 K14] => 'path=a:3,b:0,lanes:5',
-            ['A16'] => 'path=a:3,b:5,lanes:5',
-            ['B3'] => 'path=a:5,b:1,a_lane:4.0,b_lane:5.4;'\
-                       'path=a:5,b:1,a_lane:4.1,b_lane:5.3
-                       path=a:4,b:1,a_lane:3.0,b_lane:5.2;'\
-                       'path=a:4,b:1,a_lane:3.1,b_lane:5.1;'\
-                       'path=a:4,b:1,a_lane:3.2,b_lane:5.0',
-            ['B5'] => 'path=a:5,b:4,b_lane:4.0;'\
-                      'path=a:0,b:4,a_lane:4.3,b_lane:4.1;'\
-                      'path=a:0,b:4,a_lane:4.2,b_lane:4.2;'\
-                      'path=a:0,b:4,a_lane:4.1,b_lane:4.3',
-            ['B7'] => 'path=a:4,b:3,b_lane:4.0;'\
-                      'path=a:5,b:3,b_lane:4.1;'\
-                      'path=a:0,b:3,b_lane:4.2',
-            ['B9'] => 'path=a:4,b:3',
-            ['B11'] => 'path=a:0,b:5',
-            ['B13'] => 'path=a:5,b:0,b_lane:4.3;'\
-                       'path=a:4,b:0,b_lane:4.2;'\
-                       'path=a:3,b:0,b_lane:4.1',
-            ['B15'] => 'path=a:4,b:5,b_lane:4.3;'\
-                       'path=a:3,b:5,a_lane:4.0,b_lane:4.2;'\
-                       'path=a:3,b:5,a_lane:4.1,b_lane:4.1;'\
-                       'path=a:3,b:5,a_lane:4.2,b_lane:4.0',
-            ['B17'] => 'path=a:4,b:2,a_lane:4.3,b_lane:5.0;'\
-                       'path=a:4,b:2,a_lane:4.2,b_lane:5.1;'\
-                       'path=a:5,b:2,a_lane:3.2,b_lane:5.2;'\
-                       'path=a:5,b:2,a_lane:3.1,b_lane:5.3;'\
-                       'path=a:5,b:2,a_lane:3.0,b_lane:5.4',
-            ['C2'] => 'path=a:5,b:1,lanes:3',
-            ['C4'] => 'path=a:1,b:4,lanes:4;'\
-                      'path=a:0,b:2,b_lane:4.3;'\
-                      'path=a:5,b:2,b_lane:4.2',
             %w[C10 G10] => 'path=a:0,b:3;'\
                            'path=a:4,b:5',
-            ['C16'] => 'path=a:2,b:5,lanes:4;'\
-                       'path=a:3,b:1,b_lane:4.0;'\
-                       'path=a:4,b:1,b_lane:4.1;',
-            ['C18'] => 'path=a:4,b:2,lanes:3',
-            %w[D1 H1] => '',
-            ['D3'] => 'path=a:1,b:4,lanes:4;'\
-                      'path=a:0,b:2,b_lane:3.2;'\
-                      'path=a:5,a_lane:2.0,b:2,b_lane:3.1;'\
-                      'path=a:5,a_lane:2.1,b:2,b_lane:3.0',
-            ['D17'] => 'path=a:2,b:5,lanes:4;'\
-                       'path=a:3,b:1,b_lane:3.0;'\
-                       'path=a:4,b:1,a_lane:2.1,b_lane:3.1;'\
-                       'path=a:4,b:1,a_lane:2.0,b_lane:3.2',
-            ['D19'] => '',
-            ['E2'] => 'path=a:1,b:4,lanes:4',
-            ['E4'] => 'path=a:1,b:2,b_lane:2.1;'\
-                      'path=a:0,b:2,b_lane:2.0',
             %w[E10 I10] => 'path=a:0,b:3;'\
                            'path=a:1,b:2',
-            ['E16'] => 'path=a:2,b:1,b_lane:2.0;'\
-                       'path=a:3,b:1,b_lane:2.1',
-            ['E18'] => 'path=a:2,b:5,lanes:4',
-            ['F1'] => 'path=a:1,b:5,lanes:4',
-            ['F3'] => '',
             %w[F5 F11] => 'path=a:1,b:5',
             %w[F7 F13] => 'path=a:2,b:4;'\
                           'path=a:1,b:5',
             %w[F9 F15] => 'path=a:2,b:4',
-            ['F17'] => '',
-            ['F19'] => 'path=a:2,b:4,lanes:4',
-            ['G2'] => 'path=a:2,b:5,lanes:4',
-            ['G4'] => 'path=a:0,b:4,b_lane:2.1;'\
-                      'path=a:5,b:4,b_lane:2.0',
-            ['G16'] => 'path=a:3,b:5,b_lane:2.0;'\
-                       'path=a:4,b:5,b_lane:2.1',
-            ['G18'] => 'path=a:1,b:4,lanes:4',
-            ['H3'] => 'path=a:2,b:5,lanes:4;'\
-                      'path=a:0,b:4,b_lane:3.0;'\
-                      'path=a:1,b:4,a_lane:2.1,b_lane:3.1;'\
-                      'path=a:1,b:4,a_lane:2.0,b_lane:3.2',
-            ['H17'] => 'path=a:1,b:4,lanes:4;'\
-                       'path=a:2,b:5,a_lane:2.1,b_lane:3.0;'\
-                       'path=a:2,b:5,a_lane:2.0,b_lane:3.1;'\
-                       'path=a:3,b:5,b_lane:3.2;',
-            ['H19'] => '',
-            ['I2'] => 'path=a:5,b:1,lanes:3',
-            ['I4'] => 'path=a:2,b:5,lanes:4;'\
-                      'path=a:1,b:4,b_lane:4.1;'\
-                      'path=a:0,b:4,b_lane:4.0',
-            ['I16'] => 'path=a:1,b:4,lanes:4;'\
-                       'path=a:2,b:5,b_lane:4.2;'\
-                       'path=a:3,b:5,b_lane:4.3',
-            ['I18'] => 'path=a:4,b:2,lanes:3',
-            ['J3'] => 'path=a:1,b:5,a_lane:4.3,b_lane:5.0;'\
-                      'path=a:1,b:5,a_lane:4.2,b_lane:5.1;'\
-                      'path=a:2,b:5,a_lane:3.2,b_lane:5.2;'\
-                      'path=a:2,b:5,a_lane:3.1,b_lane:5.3;'\
-                      'path=a:2,b:5,a_lane:3.0,b_lane:5.4',
-            ['J5'] => 'path=a:1,b:2,b_lane:4.3;'\
-                      'path=a:0,b:2,a_lane:3.0,b_lane:4.2;'\
-                      'path=a:0,b:2,a_lane:3.1,b_lane:4.1;'\
-                      'path=a:0,b:2,a_lane:3.2,b_lane:4.0',
-            ['J7'] => 'path=a:2,b:3,b_lane:3.2;'\
-                      'path=a:1,b:3,b_lane:3.1;'\
-                      'path=a:0,b:3,b_lane:3.0',
-            ['J9'] => 'path=a:2,b:3',
-            ['J11'] => 'path=a:1,b:0',
-            ['J13'] => 'path=a:1,b:0,b_lane:3.0;'\
-                       'path=a:2,b:0,b_lane:3.1;'\
-                       'path=a:3,b:0,b_lane:3.2',
-            ['J15'] => 'path=a:2,b:1,b_lane:4.0;'\
-                       'path=a:3,b:1,a_lane:3.2,b_lane:4.1;'\
-                       'path=a:3,b:1,a_lane:3.1,b_lane:4.2;'\
-                       'path=a:3,b:1,a_lane:3.0,b_lane:4.3',
-            ['J17'] => 'path=a:1,b:4,a_lane:3.2,b_lane:5.0;'\
-                       'path=a:1,b:4,a_lane:3.1,b_lane:5.1;'\
-                       'path=a:1,b:4,a_lane:3.0,b_lane:5.2;'\
-                       'path=a:2,b:4,a_lane:4.1,b_lane:5.3;'\
-                       'path=a:2,b:4,a_lane:4.0,b_lane:5.4',
-            ['K4'] => 'path=a:2,b:0,lanes:5',
-            ['K16'] => 'path=a:3,b:1,lanes:5',
           },
         }.freeze
 

@@ -6,16 +6,20 @@ module Engine
   module Game
     module G22Mars
       class Company < Engine::Company
-        attr_accessor :is_revolt, :used_revenue
-
-        def initialize(sym:, name:, value:, desc:, abilities: [], **opts)
-          super
-          @is_revolt = opts[:is_revolt]
-          @used_revenue = opts[:used_revenue]
+        def initialize(abilities: [], **opts)
+          super(abilities: [*abilities, { type: 'choose_ability', when: 'any' }], **opts)
         end
 
         def revolt?
-          @is_revolt
+          type == :revolt
+        end
+
+        def mining?
+          type == :mining
+        end
+
+        def activated?
+          !revolt? && revenue.zero?
         end
       end
     end
