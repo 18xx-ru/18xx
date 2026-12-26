@@ -163,11 +163,29 @@ describe Engine::Game::G22Mars::Game do
     shares = corporation.ipo_shares.first(2)
 
     expect(step.issuable_shares(corporation).map(&:percent)).to eq([20, 40])
+    expect(game.emergency_issuable_cash(corporation)).to eq(180)
     sell(corporation, shares)
     expect(step.issuable_shares(corporation)).to be_empty
     expect(ceo.cash).to eq(0)
     buy(train)
     expect(corporation.cash).to eq(70)
+  end
+
+  it 'counts investments toward emergency cash and stops at the last required sale' do
+    corporation.set_cash(60, game.bank)
+    corporation.ipo_shares.drop(1).each { |share| share.transfer(game.share_pool) }
+    investment = other.ipo_shares.first
+    investment.transfer(corporation)
+    train_round
+
+    expect(game.emergency_issuable_cash(corporation)).to eq(90)
+    corporation.set_cash(0, game.bank)
+    expect(game.emergency_issuable_cash(corporation)).to eq(150)
+    sell(corporation, investment)
+    expect(game.emergency_issuable_cash(corporation)).to eq(90)
+    sell(corporation, corporation.ipo_shares.first)
+    expect(corporation.cash).to eq(150)
+    expect(game.emergency_issuable_cash(corporation)).to eq(0)
   end
 
   it 'makes the 320c renovated trains available after the final 8' do
@@ -204,6 +222,7 @@ describe Engine::Game::G22Mars::Game do
     step = train_round
 
     expect(step.can_sell?(ceo, personal.to_bundle)).to be(false)
+    expect(game.emergency_issuable_cash(corporation)).to eq(95)
     sell(corporation, treasury)
     expect(step.can_sell?(ceo, personal.to_bundle)).to be(false)
     sell(corporation, investment)
