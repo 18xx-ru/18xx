@@ -4,7 +4,7 @@ module Engine
   module Game
     module G22Mars
       module Board
-        EXIT_DIRECTIONS = %w[S SW NW N NE SE].freeze
+        CLUSTER_DIRECTIONS = %w[S SSW SW W NW NNW N NNE NE E SE SSE].freeze
         COLONIES = %i[normal miner tourist convict].freeze
         MILITARY_BASE_VALUES = [70, 30, 50].freeze
         MILITARY_BASE_COLORS = %w[green red yellow].freeze
@@ -134,13 +134,18 @@ module Engine
           end
         end
 
+        def cluster_direction(city)
+          edge = city.tile.preferred_city_town_edges[city]
+          self.class::CLUSTER_DIRECTIONS[(edge * 2).to_i]
+        end
+
         def colony_arrangements(tile)
           military = black_tile?(tile)
           positions = military ? %w[012 021 102 120 201 210] : %w[01 10]
           slots = if military
                     self.class::MILITARY_BASE_VALUES.map { |value| format_currency(value) }
                   else
-                    tile.cities.map { |city| self.class::EXIT_DIRECTIONS[city.exits.first] }
+                    tile.cities.map { |city| cluster_direction(city) }
                   end
           occupants = colony_slots(tile)
           positions.each_with_object({}) do |position, arrangements|
