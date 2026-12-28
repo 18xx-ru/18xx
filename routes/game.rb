@@ -72,7 +72,7 @@ class Api
               halt(403, 'You can only send messages as yourself')
             end
 
-            acting, action = nil
+            acting, action, bid_step = nil
 
             DB.with_advisory_lock(:action_lock, game.id) do
               if game.settings['pin']
@@ -117,14 +117,30 @@ class Api
 
                 game.save
               else
-                engine = Engine::Game.load(game, actions: actions_h(game))
+                history = actions_h(game)
+                if r.params['type'] == 'undo' && undo_crosses_reveal?(history, r.params)
+                  halt(400, 'Cannot undo a revealed auction')
+                end
+
+                engine = Engine::Game.load(game, actions: history)
                 prev = acting_users(engine, users)
+                if r.params['type'] == 'blind_bid' && engine.active_step.respond_to?(:sealed_bid_ids)
+                  bidder = r.params['entity_type'] == 'player' && r.params['entity'] == user.id
+                  halt(403, 'Only the bidder can submit a sealed bid') unless bidder
+                  bid_step = engine.active_step
+                end
 
                 r.params['user'] = user.id
 
-                engine = engine.process_action(r.params, validate_auto_actions: true)
+                # Only the server has the amounts needed to resolve a sealed auction.
+                auto = bid_step ? { add_auto_actions: true } : { validate_auto_actions: true }
+                engine = engine.process_action(r.params, **auto)
                 halt(500, "Illegal action: #{engine.exception}") if engine.exception
                 action = engine.raw_actions.last.to_h
+                if bid_step
+                  action = action.merge('sealed' => true)
+                  action['reveals'] = bid_step.sealed_bid_ids unless bid_step.active?
+                end
 
                 Action.create(
                   game: game,
@@ -155,6 +171,12 @@ class Api
               end
 
             publish_turn(user_ids, game, r.base_url, type, force) unless user_ids.empty?
+            if bid_step
+              publish("/game/#{game.id}", id: action['id'], refresh: true)
+              game.actions(reload: true)
+              next game.to_h(include_actions: true, logged_in_user_id: user.id)
+            end
+
             publish("/game/#{game.id}", **action)
 
             game.to_h
@@ -243,6 +265,13 @@ class Api
         end
       end
     end
+  end
+
+  def undo_crosses_reveal?(history, action)
+    return false unless history.any? { |a| a['type'] == 'blind_bid' && a['reveals'] }
+
+    _, undos = Engine::Game::Base.filtered_actions(history + [action])
+    undos.last.any? { |a, _| a['type'] == 'blind_bid' && a['sealed'] && a['reveals'] }
   end
 
   def actions_h(game)

@@ -158,6 +158,22 @@ describe 'POST /api/game/<game_id>/action', :api do
       end
     end
 
+    it 'reveals only the sealed bids used to close an auction' do
+      bid = { 'type' => 'blind_bid', 'entity_type' => 'player', 'entity' => owner.id, 'sealed' => true }
+      save_actions(game, [
+        bid.merge('id' => 1, 'bids' => [15]),
+        { 'id' => 2, 'type' => 'undo', 'entity_type' => 'player', 'entity' => owner.id },
+        bid.merge('id' => 3, 'bids' => [10]),
+      ])
+      expect(game.actions_h(include_actions: true).filter_map { |a| a['bids'] }).to eq([[0], [0]])
+
+      closing = bid.merge('id' => 4, 'entity' => player(2).id, 'bids' => [5], 'reveals' => [3, 4])
+      save_actions(game, [closing])
+      history = game.reload.actions_h(include_actions: true)
+      expect(history.filter_map { |a| a['bids'] }).to eq([[0], [10], [5]])
+      expect(history.last).not_to include('sealed', 'reveals')
+    end
+
     context 'when the next action needs another player' do
       it 'broadcasts the action and notifies that player' do
         sent = broadcasts(action, user: player(1))
@@ -246,6 +262,23 @@ describe 'POST /api/game/<game_id>/action', :api do
       it 'lets the owner send one as another player' do
         expect_success(message(player(3)), user: owner)
       end
+    end
+  end
+
+  context 'with an ordinary blind auction' do
+    let(:owner) { create_user('auction_owner') }
+    let(:game) do
+      players = [owner, create_user('auction_second'), create_user('auction_third')]
+      create_game(owner, players: players, title: '1841', status: 'active',
+                         settings: { optional_rules: ['version_1'], player_order: players.map(&:id) })
+    end
+
+    it 'still broadcasts the original bids' do
+      bids = Array.new(Engine::Game.load(game).companies.size, 0)
+      bids[0] = 20
+      action = { 'type' => 'blind_bid', 'entity' => owner.id, 'entity_type' => 'player', 'bids' => bids }
+      expect(broadcasts(action, user: owner)["/game/#{game.id}"]).to include('bids' => bids)
+      expect(game.reload.actions_h(include_actions: true).first['bids']).to eq(bids)
     end
   end
 
