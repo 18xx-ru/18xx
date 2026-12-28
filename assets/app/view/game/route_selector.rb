@@ -12,13 +12,10 @@ module View
       include AutoRouterControl
       include Lib::Settings
 
-      needs :last_entity, store: true, default: nil
-      needs :last_round, store: true, default: nil
-      needs :last_company, store: true, default: nil
+      needs :route_context, store: true, default: nil
       needs :routes, store: true, default: []
       needs :selected_route, store: true, default: nil
       needs :selected_company, default: nil, store: true
-      needs :abilities, store: true, default: nil
 
       # Get routes that have a length greater than zero
       # Due to the way this and the map hook up routes needs to have
@@ -55,25 +52,15 @@ module View
       def render
         step = @game.active_step
         current_entity = @game.round.current_entity
-        if @selected_company&.owner == current_entity
-          ability = @game.abilities(@selected_company, :hex_bonus, time: 'route')
-          # Clean routes if we select company, but just when we select
-          unless @last_company
-            cleanup
-            store(:last_company, @selected_company, skip: true)
-          end
-          store(:abilities, ability ? [ability.type] : nil, skip: true)
-        else
-          cleanup if @last_company
-          store(:last_company, nil, skip: true)
-          store(:abilities, nil, skip: true)
-        end
+        ability = @game.abilities(@selected_company, :hex_bonus, time: 'route') if @selected_company&.owner == current_entity
+        @abilities = ability ? [ability.type] : nil
 
-        # this is needed for the rare case when moving directly between run_routes steps
-        if @last_entity != current_entity || @last_round != @game.round
+        # A special tile lay during Run Routes can replace nodes in a draft route.
+        context = [@game.round, current_entity, @abilities]
+        context << @game.round.laid_hexes.size if @game.round.respond_to?(:laid_hexes)
+        if @route_context != context
           cleanup
-          store(:last_entity, current_entity, skip: true)
-          store(:last_round, @game.round, skip: true)
+          store(:route_context, context, skip: true)
         end
 
         trains = @game.route_trains(current_entity)
