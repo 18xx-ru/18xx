@@ -4,6 +4,16 @@ require 'spec_helper'
 require 'assets'
 
 TEST_CASES = [
+  ['22Mars',
+   31,
+   [[0, 'permit', 'Buy or Discard Permit'],
+    [5, 'priority', 'Bid for Priority'],
+    [24, 'route', ['Run Routes', '!!undefinedundefined']],
+    [179, 'outpost', ['Outpost C', '+10', '!!undefinedundefined']],
+    [335, 'revolt_card_after_dividend', 'Finish operating'],
+    [392, 'military_base', 'Arrange Colonies'],
+    [393, 'route_after_bankruptcy', ['Operating Round 11', 'Game ends after OR 11', 'rotate(0) translate(0 -41) rotate(0)']],
+    [nil, 'end', ['Operating Round 11 - Game Over', '!!Game Over - ']]]],
   ['1889',
    314,
    [[6, 'stock_round', ['Pass (Share)', 'Share Price Change', 'Each share sold']],
@@ -1420,6 +1430,12 @@ describe 'Assets' do
     def render_game(jsonfile, action_count, string)
       data = JSON.parse(File.read(jsonfile))
       render_game_at_action(data, action_count, string)
+    end
+
+    it 'shows the bankruptcy threshold and round tracker for 22Mars' do
+      data = JSON.parse(File.read('spec/fixtures/22Mars/31.json'))
+      expected = ['All but one player is bankrupt', '!!Any player is bankrupt', 'SR 1', 'OR 11', '✘/✔']
+      render_game_at_action(data, 5, expected, '#info')
     end
 
     TEST_CASES.each do |game, game_id, actions|
