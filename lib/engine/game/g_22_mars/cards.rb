@@ -42,6 +42,30 @@ module Engine
 
           'Activated'
         end
+
+        def attach_hyperdrive!(card, train)
+          assign_card!(card, train.owner)
+          @hyperdrive = train
+          card.revenue = 0
+          @log << "#{card.name} is attached to #{train.id}"
+        end
+
+        def hyperdrive?(train)
+          @hyperdrive == train
+        end
+
+        def buy_train(operator, train, price = nil)
+          super
+          assign_card!(company_by_id('PH'), operator) if hyperdrive?(train)
+        end
+
+        def rust(train)
+          if hyperdrive?(train)
+            company_by_id('PH').close!
+            @hyperdrive = nil
+          end
+          super
+        end
       end
     end
   end

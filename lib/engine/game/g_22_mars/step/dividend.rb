@@ -7,6 +7,20 @@ module Engine
     module G22Mars
       module Step
         class Dividend < Engine::Step::Dividend
+          def dividend_types
+            return [:payout] if total_revenue.positive? && current_entity.share_price.price == 35
+
+            super
+          end
+
+          def process_dividend(action)
+            raise GameError, 'Must pay out at 35c' unless dividend_types.include?(action.kind.to_sym)
+
+            unused = action.entity.runnable_trains - routes.map(&:train)
+            super
+            unused.each { |train| train.operated = false }
+          end
+
           def share_price_change(entity, revenue)
             return super if revenue < 2 * entity.share_price.price
 
