@@ -53,6 +53,44 @@ describe View::Game::RouteSelector do
       expect(component.store[:selected_route]).not_to equal(route)
     end
 
+    context 'when a company upgrades a stop during Run Routes' do
+      let(:game) { Engine::Game::G22Mars::Game.new(%w[A B C D], seed: 105_100) }
+
+      it 'keeps the draft on selection and discards it when the tile is replaced' do
+        allow(component).to receive(:route_prop).and_return('#A40122')
+        corp = game.corporation_by_id('TRE')
+        game.par_corporation(corp, game.stock_market.par_prices.first)
+        game.share_pool.buy_shares(game.players.first, corp.presidents_share)
+        game.place_home_token(corp)
+        game.buy_train(corp, game.depot.upcoming.first, :free)
+        park = game.company_by_id('AAP')
+        game.assign_card!(park, corp)
+        hex = game.hex_by_id('D7')
+        hex.lay(game.tile_by_id('4-0'))
+        home = game.hex_by_id('D9')
+        home.lay(game.tile_by_id('M3-0'))
+        steps = Engine::Game::G22Mars::Step
+        round = Engine::Round::Operating.new(game, [steps::AmusementPark, steps::SpecialChoose, steps::Route])
+        game.instance_variable_set(:@round, round)
+        round.setup
+
+        component.render
+        route = component.store[:selected_route]
+        route.touch_node(home.tile.cities.first)
+        route.touch_node(hex.tile.towns.first)
+        expect(route.revenue).to eq(30)
+
+        component.store(:selected_company, park, skip: true)
+        component.render
+        expect(component.store[:selected_route]).to equal(route)
+
+        round.process_action(Engine::Action::LayTile.new(park, tile: game.tile_by_id('AAP-0'), hex: hex, rotation: 0))
+        component.render
+        expect(component.active_routes).to be_empty
+        expect(component.store[:selected_route].last_node).to be_nil
+      end
+    end
+
     def buttons
       found = {}
       collect = lambda do |node|
