@@ -203,18 +203,35 @@ module Engine
 
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
+            G22Mars::Step::ColonySlots,
+            G22Mars::Step::AmusementPark,
+            G22Mars::Step::Revolt,
             G22Mars::Step::TradeShares,
+            G22Mars::Step::Track,
+            G22Mars::Step::Token,
           ], round_num: round_num)
         end
 
         def new_operating_round(round_num = 1)
           @or += 1
           @operating_rounds = 1 if @or == self.class::LAST_OR
+          check_revolt!
           super
         end
 
         def game_end_check_fixed_round?
           @or == self.class::LAST_OR
+        end
+
+        def game_ending_description
+          reason, after = game_end_check
+          return unless after
+
+          cause = self.class::GAME_END_DESCRIPTION_REASON_MAP_TEXT[reason]
+          return cause if @finished || after == :immediate
+
+          final_or = @round.operating? ? @or : @or + 1
+          [cause, "Game ends after OR #{final_or}"].compact.join(' - ')
         end
 
         def next_round!
@@ -225,6 +242,20 @@ module Engine
 
         def revolt_happened?
           @revolt_happened
+        end
+
+        def check_revolt!
+          return if revolt_happened? || !self.class::REVOLT_ROUNDS.cover?(@or)
+
+          @game_timeline = nil
+          if @or == @revolt_round
+            @log << '-- Red cube! Convict colonies revolt. Revolt cards are now available. --'
+            @revolt_happened = true
+            revolt_colonies!
+            revolt_cards!
+          else
+            @log << '-- Green cube. No revolt this round. --'
+          end
         end
 
         def declare_bankrupt(player)
@@ -318,6 +349,9 @@ module Engine
         def stop_revenue(route, stop)
           value = stop.route_revenue(@phase, route.train)
           if stop.city?
+            return 0 if revolting?(stop)
+
+            value = black_revenue(route.corporation, stop) if black_tile?(stop.tile)
             stop.tokens.compact.each do |token|
               next if token.type == :robot
 
@@ -350,28 +384,20 @@ module Engine
           true
         end
 
-        def progress_information
-          [
-            { type: :PRE },
-            { type: :SR, name: '1' },
-            { type: :OR, name: '1' },
-            { type: :OR, name: '2' },
-            { type: :SR, name: '2' },
-            { type: :OR, name: '3' },
-            { type: :OR, name: '4' },
-            { type: :SR, name: '3' },
-            { type: :OR, name: '5', value: draw_revolt_marker(5) },
-            { type: :OR, name: '6', value: draw_revolt_marker(6) },
-            { type: :SR, name: '4' },
-            { type: :OR, name: '7', value: draw_revolt_marker(7) },
-            { type: :OR, name: '8', value: draw_revolt_marker(8) },
-            { type: :SR, name: '5' },
-            { type: :OR, name: '9' },
-            { type: :OR, name: '10' },
-            { type: :SR, name: '6' },
-            { type: :OR, name: '11' },
-            { type: :End },
-          ]
+        def game_timeline
+          return @game_timeline if @game_timeline
+
+          cells = [{ type: :PRE }]
+          (1..self.class::LAST_OR).each do |number|
+            cells << { type: :SR, label: "SR #{(number + 1) / 2}" } if number.odd?
+            cells << { type: :OR, label: "OR #{number}", value: draw_revolt_marker(number) }
+          end
+          cells << { type: :End }
+          @game_timeline = Timeline.new([cells], self.class::TIMELINE_TYPES, self)
+        end
+
+        def timeline_step
+          @finished ? game_timeline.width - 1 : super
         end
 
         def draw_revolt_marker(number)

@@ -4,8 +4,23 @@ require 'spec_helper'
 
 describe Engine::Game::G22Mars::Game do
   let(:game) { described_class.new(%w[A B C], seed: 105_100) }
+  let(:step) { Engine::Game::G22Mars::Step }
   let(:corporation) { game.corporation_by_id('SMC') }
   let(:other) { game.corporation_by_id('TRE') }
+
+  def start(corp, price)
+    game.par_corporation(corp, game.stock_market.par_prices.find { |par| par.price == price })
+    game.share_pool.buy_shares(game.players.first, corp.presidents_share)
+    game.place_home_token(corp)
+    game.take_charter_card!(corp)
+  end
+
+  def operate(*steps)
+    round = Engine::Round::Operating.new(game, steps, round_num: 1)
+    game.instance_variable_set(:@round, round)
+    round.setup
+    round
+  end
 
   def station(id, edges, value)
     paths = edges.map { |edge| "path=a:#{edge},b:_0" }
@@ -31,5 +46,61 @@ describe Engine::Game::G22Mars::Game do
     nodes = [left, game.edge_stops.fetch('outpost-C'), right]
     expect(route_for('7', nodes).revenue).to eq(140)
     expect(route_for('8', nodes.reverse).revenue).to eq(170)
+  end
+
+  it 'skips a blockaded operator exactly once and continues with the next corporation' do
+    start(corporation, 90)
+    start(other, 60)
+    home = station('C14', [0], 20)
+    home.place_token(other, other.find_token_by_type(:convict), free: true, check_tokenable: false)
+    game.revolt_colonies!
+    round = operate(step::Revolt, step::TradeShares)
+    expect(corporation.share_price.price).to eq(80)
+    expect(round.current_entity).to be(other)
+    expect(round.actions_for(other)).to include('sell_shares')
+  end
+
+  it 'finishes at the end of the current OR when a share reaches 300c' do
+    start(corporation, 90)
+    start(other, 60)
+    game.stock_market.move(corporation, [0, 12])
+    game.new_operating_round
+    operate(step::TradeShares)
+    game.stock_market.move_right(corporation)
+    game.process_action(Engine::Action::Pass.new(corporation)).maybe_raise!
+    expect(game.finished).to be_falsey
+    expect(game.game_ending_description).to eq('Company hit max stock value - Game ends after OR 1')
+    game.process_action(Engine::Action::Pass.new(other)).maybe_raise!
+    expect(game.finished).to be(true)
+    expect(game.game_end_reason).to eq(:stock_market)
+    expect(game.game_ending_description).to eq('Company hit max stock value')
+    expect(game.game_timeline.current_cell.type).to eq(:End)
+  end
+
+  it 'marks revolt draws on the timeline only as they happen' do
+    game.instance_variable_set(:@revolt_round, 6)
+    draws = lambda do
+      game.game_timeline.rows.first.select { |cell| cell.type == :OR }.map(&:value).compact
+    end
+    expect(game.game_timeline.current_cell.type).to eq(:PRE)
+    expect(draws.call).to eq(%w[✘/✔ ✘/✔ ✘/✔ ✔])
+    game.new_operating_round while game.or < 5
+    expect(draws.call).to eq(%w[✘ ✘/✔ ✘/✔ ✔])
+    game.new_operating_round
+    expect(draws.call).to eq(%w[✘ ✔ — —])
+  end
+
+  it 'runs six priority auctions and eleven operating rounds even if nobody starts a corporation' do
+    3.times { game.process_action(Engine::Action::Pass.new(game.current_entity)).maybe_raise! }
+    6.times do |index|
+      expect(game.game_timeline.current_cell.label).to eq("SR #{index + 1}")
+      3.times { game.process_action(Engine::Action::BlindBid.new(game.current_entity, bids: [0])).maybe_raise! }
+      3.times { game.process_action(Engine::Action::Pass.new(game.current_entity)).maybe_raise! }
+    end
+    expect(game.or).to eq(11)
+    expect(game.revolt_happened?).to be(true)
+    expect(game.finished).to be(true)
+    expect(game.game_end_reason).to eq(:fixed_round)
+    expect(game.game_timeline.current_cell.type).to eq(:End)
   end
 end
