@@ -8,7 +8,7 @@ module Engine
           ACTIONS = %w[bid pass].freeze
 
           def setup
-            @companies = @game.companies
+            @companies = @game.opening_permits.dup
           end
 
           def available
@@ -23,6 +23,14 @@ module Engine
             return [] if finished?
 
             entity == current_entity ? ACTIONS : []
+          end
+
+          def process_bid(action)
+            if action.company != available.first || action.price != action.company.value
+              raise GameError, 'Buy only the dealt permit at its printed cost'
+            end
+
+            super
           end
 
           def process_pass(action)
