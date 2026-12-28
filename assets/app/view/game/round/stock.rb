@@ -2,6 +2,7 @@
 
 require 'view/game/actionable'
 require 'view/game/bank'
+require 'view/game/blind_bid'
 require 'view/game/buy_sell_shares'
 require 'view/game/company'
 require 'view/game/corporation'
@@ -67,6 +68,7 @@ module View
 
           children = []
 
+          children << h(:div, { key: "blind-bid-#{entity.id}" }, [h(BlindBid)]) if @current_actions.include?('blind_bid')
           children.concat(render_bankruptcy) if @current_actions.include?('bankrupt')
           children << h(Choose) if @current_actions.include?('choose') && @step.choice_available?(@current_entity)
           children << h(FlexibleBuy) if @current_actions.include?('buy_shares') && @flexible_player
