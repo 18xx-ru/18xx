@@ -38,6 +38,21 @@ describe View::Game::RouteSelector do
       allow(component).to receive(:setting_for).and_return(nil)
     end
 
+    it 'keeps draft routes across renders until a new tile is laid' do
+      allow(component).to receive(:route_prop).and_return('#A40122')
+      lays = []
+      allow(game.round).to receive(:laid_hexes).and_return(lays)
+      component.render
+      route = component.store[:selected_route]
+      expect(route).not_to be_nil
+
+      component.render
+      expect(component.store[:selected_route]).to equal(route)
+      lays << game.hexes.first
+      component.render
+      expect(component.store[:selected_route]).not_to equal(route)
+    end
+
     def buttons
       found = {}
       collect = lambda do |node|
