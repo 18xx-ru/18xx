@@ -104,6 +104,13 @@ describe Engine::Game::G22Mars::Game do
     expect(corporation.runnable_trains).to eq([fresh])
   end
 
+  it 'ends the game when only one player remains solvent' do
+    ceo.bankrupt = true
+    expect(game.bankruptcy_limit_reached?).to be(false)
+    other_ceo.bankrupt = true
+    expect(game.bankruptcy_limit_reached?).to be(true)
+  end
+
   it 'allows a purchase at the train limit only when it immediately rusts a train' do
     old_trains = game.depot.upcoming.first(4)
     old_trains.first(2).each { |train| game.buy_train(corporation, train, :free) }
@@ -148,6 +155,53 @@ describe Engine::Game::G22Mars::Game do
     expect(corporation.trains.size).to eq(3)
   end
 
+  it 'stops emergency sales as soon as the corporation can pay for the depot train' do
+    corporation.set_cash(0, game.bank)
+    ceo.set_cash(0, game.bank)
+    step = train_round
+    train = game.depot.min_depot_train
+    shares = corporation.ipo_shares.first(2)
+
+    expect(step.issuable_shares(corporation).map(&:percent)).to eq([20, 40])
+    expect(game.emergency_issuable_cash(corporation)).to eq(180)
+    sell(corporation, shares)
+    expect(step.issuable_shares(corporation)).to be_empty
+    expect(ceo.cash).to eq(0)
+    buy(train)
+    expect(corporation.cash).to eq(70)
+  end
+
+  it 'keeps the original operating order when an emergency sale changes the next corporation’s price' do
+    third = game.corporations[2]
+    start(third, game.players.last, 60)
+    corporation.set_cash(0, game.bank)
+    investment = other.ipo_shares.first
+    investment.transfer(corporation)
+    train_round
+
+    expect(game.round.entities).to eq([corporation, other, third])
+    sell(corporation, investment)
+    expect(other.share_price.price).to be < third.share_price.price
+    expect(game.round.entities).to eq([corporation, other, third])
+  end
+
+  it 'counts investments toward emergency cash and stops at the last required sale' do
+    corporation.set_cash(60, game.bank)
+    corporation.ipo_shares.drop(1).each { |share| share.transfer(game.share_pool) }
+    investment = other.ipo_shares.first
+    investment.transfer(corporation)
+    train_round
+
+    expect(game.emergency_issuable_cash(corporation)).to eq(90)
+    corporation.set_cash(0, game.bank)
+    expect(game.emergency_issuable_cash(corporation)).to eq(150)
+    sell(corporation, investment)
+    expect(game.emergency_issuable_cash(corporation)).to eq(90)
+    sell(corporation, corporation.ipo_shares.first)
+    expect(corporation.cash).to eq(150)
+    expect(game.emergency_issuable_cash(corporation)).to eq(0)
+  end
+
   it 'makes the 320c renovated trains available after the final 8' do
     available = game.depot.upcoming
     black_trains = available.select { |train| train.name == '8' }.last(2)
@@ -167,5 +221,177 @@ describe Engine::Game::G22Mars::Game do
     buy(renovated)
     expect(renovated.distance).to eq(4)
     expect(corporation.cash).to eq(60)
+  end
+
+  it 'sells treasury shares and corporate investments before the CEO sells shares and contributes the shortfall' do
+    corporation.set_cash(0, game.bank)
+    ceo.set_cash(0, game.bank)
+    other_train = game.depot.upcoming.first
+    game.buy_train(other, other_train, :free)
+    game.stock_market.move(corporation, [4, 1])
+    treasury = corporation.ipo_shares.first
+    (corporation.ipo_shares - [treasury]).each { |share| share.transfer(game.share_pool) }
+    investment, personal = other.ipo_shares.first(2)
+    investment.transfer(corporation)
+    personal.transfer(ceo)
+    game.stock_market.move(other, [7, 0])
+    step = train_round
+
+    expect(step.can_sell?(ceo, personal.to_bundle)).to be(false)
+    expect(game.emergency_issuable_cash(corporation)).to eq(95)
+    sell(corporation, treasury)
+    expect(step.can_sell?(ceo, personal.to_bundle)).to be(false)
+    sell(corporation, investment)
+    expect(corporation.cash).to eq(95)
+    expect(step.can_sell?(ceo, personal.to_bundle)).to be(true)
+    expect(step.buyable_trains(corporation)).to include(other_train)
+    sell(ceo, personal)
+    expect(step.buyable_trains(corporation)).not_to include(other_train)
+    buy(game.depot.min_depot_train)
+
+    expect(corporation.cash).to eq(0)
+    expect(ceo.cash).to eq(20)
+  end
+
+  it 'can buy from another corporation after selling a treasury share for a mandatory train' do
+    other_train = game.depot.upcoming.first
+    game.buy_train(other, other_train, :free)
+    corporation.set_cash(40, game.bank)
+    step = train_round
+    sell(corporation, corporation.ipo_shares.first)
+
+    expect(corporation.cash).to eq(130)
+    expect(step.buyable_trains(corporation)).to contain_exactly(game.depot.min_depot_train, other_train)
+    buy(other_train, 50)
+
+    expect(corporation.trains).to eq([other_train])
+    expect(corporation.cash).to eq(80)
+  end
+
+  it 'requires a legal share sale even when it cannot cover the cost of a train' do
+    corporation.set_cash(0, game.bank)
+    ceo.set_cash(0, game.bank)
+    corporation.ipo_shares.each { |share| share.transfer(game.share_pool) }
+    share = other.ipo_shares.first
+    share.transfer(ceo)
+    step = train_round
+
+    expect(step.current_actions).not_to include('bankrupt')
+    expect(game.can_go_bankrupt?(ceo, corporation)).to be(false)
+    sell(ceo, share)
+    expect(step.current_actions).to include('bankrupt')
+    expect(game.can_go_bankrupt?(ceo, corporation)).to be(true)
+  end
+
+  it 'leaves a bankrupt corporation’s colonies in place and discards all of its shares' do
+    corporation.set_cash(0, game.bank)
+    ceo.set_cash(0, game.bank)
+    corporation.ipo_shares.first.transfer(other_ceo)
+    corporation.ipo_shares.each { |share| share.transfer(game.share_pool) }
+    token = corporation.placed_tokens.first
+    share_price = corporation.share_price
+    step = train_round
+
+    expect(step.current_actions).to include('bankrupt')
+    game.round.process_action(Engine::Action::Bankrupt.new(corporation))
+
+    expect(ceo.bankrupt).to be(true)
+    expect(game.player_value(ceo)).to eq(0)
+    expect(corporation).to be_closed
+    expect(share_price.corporations).not_to include(corporation)
+    expect(other_ceo.shares_of(corporation)).to be_empty
+    expect(game.share_pool.shares_of(corporation)).to be_empty
+    expect(token.city.tokens).to include(token)
+    expect(game.current_entity).to be(other)
+  end
+
+  it 'protects the train-buying corporation’s CEO during fundraising and transfers control after bankruptcy' do
+    corporation.set_cash(0, game.bank)
+    ceo.set_cash(0, game.bank)
+    personal = corporation.ipo_shares.first
+    personal.transfer(ceo)
+    corporation.ipo_shares.first(2).each { |share| share.transfer(other_ceo) }
+    corporation.ipo_shares.first.transfer(game.share_pool)
+    step = train_round
+
+    expect(step.can_sell?(ceo, personal.to_bundle)).to be(false)
+    expect(step.current_actions).to include('bankrupt')
+    game.round.process_action(Engine::Action::Bankrupt.new(corporation))
+
+    expect(ceo.bankrupt).to be(true)
+    expect(corporation.owner).to be(other_ceo)
+    expect(game.current_entity).to be(corporation)
+    buy(game.depot.min_depot_train)
+    expect(corporation.trains.size).to eq(1)
+  end
+
+  context 'with two players' do
+    let(:game) { described_class.new(%w[A B], seed: 1) }
+
+    it 'allows a runnable intercorporate train to avoid emergency fundraising' do
+      train = game.depot.upcoming.first
+      game.buy_train(other, train, :free)
+      step = train_round
+      corporation.set_cash(20, game.bank)
+      ceo.set_cash(200, game.bank)
+
+      expect(game.depot.upcoming.count { |upcoming| upcoming.name == '2' }).to eq(4)
+      expect(step.current_actions).to contain_exactly('buy_train', 'sell_shares')
+      expect(step.buyable_trains(corporation)).to eq([train])
+      expect { buy(game.depot.min_depot_train) }.to raise_error(Engine::GameError, /not available/)
+      expect { buy(train, 21) }.to raise_error(Engine::GameError, /spend/)
+      expect { buy(train, 20) }.not_to change(ceo, :cash)
+
+      expect(corporation.runnable_trains).to eq([train])
+      expect(corporation.cash).to eq(0)
+      expect(step.issuable_shares(corporation)).to be_empty
+    end
+  end
+
+  context 'with four players' do
+    let(:game) { described_class.new(%w[A B C D], seed: 1) }
+
+    it 'replaces exactly one train at the limit and rusts the same type at other corporations' do
+      three, other_three = game.depot.upcoming.select { |train| train.name == '3' }.first(2)
+      four, other_four = game.depot.upcoming.select { |train| train.name == '4' }.first(2)
+      third = game.corporations[2]
+      start(third, game.players[2], 70)
+      [three, four, other_four].each { |train| game.buy_train(corporation, train, :free) }
+      game.buy_train(third, other_three, :free)
+      game.depot.upcoming.take_while { |train| train.name != '5' }.each { |train| game.depot.forget_train(train) }
+      2.times { game.phase.next! }
+      corporation.set_cash(800, game.bank)
+      step = train_round
+      replacement = game.depot.min_depot_train
+
+      expect(replacement.name).to eq('5')
+      expect(step.buyable_trains(corporation)).to eq([replacement])
+      buy(replacement)
+
+      expect(game.phase.name).to eq('5')
+      expect(corporation.trains).to contain_exactly(four, other_four, replacement)
+      expect([three.rusted, other_three.rusted]).to eq([true, true])
+      expect(third.trains).to be_empty
+      expect(step.buyable_trains(corporation)).to be_empty
+    end
+
+    it 'reserves the last train slot for a runnable train during emergency buying' do
+      own_trains = game.depot.upcoming.first(2)
+      own_trains.each { |train| game.buy_train(corporation, train, :free) }
+      used, unused = game.depot.upcoming.first(2)
+      [used, unused].each { |train| game.buy_train(other, train, :free) }
+      corporation.set_cash(10, game.bank)
+      step = train_round
+      (own_trains + [used]).each { |train| train.operated = true }
+
+      expect(step.current_actions).to contain_exactly('buy_train', 'sell_shares')
+      expect(step.buyable_trains(corporation)).to eq([unused])
+      expect { buy(used, 1) }.to raise_error(Engine::GameError, /not available/)
+      buy(unused, 1)
+
+      expect(corporation.trains).to contain_exactly(*own_trains, unused)
+      expect(corporation.runnable_trains).to eq([unused])
+      expect(other.trains).to eq([used])
+    end
   end
 end

@@ -19,7 +19,7 @@ module Engine
         include Cards
         include Finance
 
-        GAME_END_CHECK = { stock_market: :current_or, fixed_round: :current_or }.freeze
+        GAME_END_CHECK = { bankrupt: :immediate, stock_market: :current_or, fixed_round: :current_or }.freeze
 
         BANKRUPTCY_ENDS_GAME_AFTER = :all_but_one
 
@@ -39,10 +39,6 @@ module Engine
           multiple_buy: :red,
           endgame: :green,
         }.freeze
-
-        # TODO: Aallow swap on EMR to pay taxes in SR
-        EBUY_PRES_SWAP = false
-        MUST_EMERGENCY_ISSUE_BEFORE_EBUY = true
 
         CLOSED_CORP_TOKENS_REMOVED = false
 
@@ -274,6 +270,48 @@ module Engine
 
           # With no depot train left, another CEO may refuse to sell (§9.2).
           entity.cash.positive? && @depot.other_trains(entity).any? { |t| !t.operated && t.owner.owner == entity.owner }
+        end
+
+        def emergency_issuable_bundles(corporation)
+          return [] unless must_buy_train?(corporation)
+
+          needed = @depot.min_depot_price - corporation.cash
+          return [] unless needed.positive?
+
+          issuable_shares(corporation).select { |bundle| bundle.price - bundle.price_per_share < needed }
+        end
+
+        def emergency_issuable_cash(corporation)
+          needed = @depot.min_depot_price - corporation.cash
+          totals = [0]
+          # Sell each issuer's shares together. The most expensive share can be last to cover the shortfall (§9.2).
+          emergency_issuable_bundles(corporation).flat_map(&:shares).uniq.map(&:price).sort.each do |price|
+            totals |= totals.filter_map { |total| total + price if total < needed }
+          end
+          totals.max
+        end
+
+        def can_go_bankrupt?(player, corporation, step = @round.active_step)
+          return false unless must_buy_train?(corporation)
+          return false if corporation.cash + player.cash >= @depot.min_depot_price
+          return false unless issuable_shares(corporation).empty?
+
+          !can_sell_any?(player, step)
+        end
+
+        def declare_bankrupt(player)
+          @log << "#{player.name} goes bankrupt"
+          player.companies.dup.each(&:close!)
+          controlled = @corporations.select { |corp| corp.owner == player }
+          transfer, close = controlled.partition { |corp| successor?(player, corp) }
+          transfer.each { |corp| sell_shares_and_change_price(ShareBundle.new(player.shares_of(corp).dup)) }
+          player.set_cash(0, @bank)
+          super
+          close.sort_by { |corp| corp == @round.current_entity ? 1 : 0 }.each { |corp| close_corporation(corp) }
+        end
+
+        def player_value(player)
+          player.bankrupt ? 0 : super
         end
 
         def preprocess_action(action)
