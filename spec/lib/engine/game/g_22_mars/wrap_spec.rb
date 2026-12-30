@@ -50,7 +50,7 @@ describe Engine::Game::G22Mars::Game do
       [[left, town, right], [right, town, left]].each do |nodes|
         route = run(nodes, 3)
         expect(route.visited_stops).to contain_exactly(*nodes)
-        expect(route.revenue).to eq(50)
+        expect(route.revenue).to eq(60)
         expect(route.get_node_chains(left, right)).to be_empty
         (game.edge_stops.values - [town]).each { |other| expect(route.get_node_chains(left, other)).to be_empty }
       end
@@ -70,7 +70,7 @@ describe Engine::Game::G22Mars::Game do
         loaded = submit(saved)
         expect(loaded.visited_stops).to contain_exactly(*nodes)
         expect(loaded.paths).to eq(original.paths)
-        expect(loaded.revenue).to eq(50)
+        expect(loaded.revenue).to eq(60)
         payload = JSON.parse(JSON.generate(saved))
         payload['routes'].first['connections'].first['to'] = 'outpost-unknown'
         expect { submit(payload) }.to raise_error(Engine::GameError)
@@ -122,7 +122,7 @@ describe Engine::Game::G22Mars::Game do
     loaded = submit(saved)
     expect(loaded.visited_stops).to contain_exactly(left, town)
     expect(loaded.hexes).to eq([left.hex, town.hex])
-    expect(loaded.revenue).to eq(30)
+    expect(loaded.revenue).to eq(40)
   end
 
   it 'restores older outpost chains walked in the opposite direction to their endpoints' do
@@ -134,7 +134,7 @@ describe Engine::Game::G22Mars::Game do
 
     [[city.signature, %w[D5 D7], 'outpost-C'], ['outpost-C', %w[D7 D5], city.signature]].each do |from, hexes, to|
       saved['routes'].first['connections'] = [{ 'from' => from, 'hexes' => hexes, 'to' => to }]
-      expect(submit(saved).revenue).to eq(30)
+      expect(submit(saved).revenue).to eq(40)
     end
   end
 
@@ -143,7 +143,7 @@ describe Engine::Game::G22Mars::Game do
     left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
     game.graph.clear
     expect(game.can_run_route?(corporation)).to be(true)
-    expect(run([left, game.edge_stops.fetch('outpost-B')], 2).revenue).to eq(30)
+    expect(run([left, game.edge_stops.fetch('outpost-B')], 2).revenue).to eq(40)
   end
 
   it 'counts the outpost in auto-router candidates' do
@@ -154,8 +154,8 @@ describe Engine::Game::G22Mars::Game do
     train.owner = corporation
     game.graph.clear
     routes, = Engine::AutoRouter.new(game).path([train], corporation)
-    expect(routes.fetch(train).map(&:revenue)).to include(30, 50)
-    expect(routes.fetch(train).map(&:revenue)).not_to include(40)
+    expect(routes.fetch(train).map(&:revenue)).to include(40, 60)
+    expect(routes.fetch(train).map(&:revenue)).not_to include(50)
   end
 
   it 'rejects two trains sharing the tracks to the same outpost' do
@@ -180,13 +180,13 @@ describe Engine::Game::G22Mars::Game do
     nodes.first.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
     route = run(nodes, 2)
     expect(route.paths).to include(path)
-    expect(route.revenue).to eq(40)
+    expect(route.revenue).to eq(50)
   end
 
   it 'runs a two-stop route on ordinary track' do
     left = station('C6', 0)
     right = station('C8', 3)
     left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
-    expect(run([left, right], 2).revenue).to eq(40)
+    expect(run([left, right], 2).revenue).to eq(50)
   end
 end

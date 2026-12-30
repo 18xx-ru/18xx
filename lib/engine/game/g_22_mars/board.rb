@@ -6,10 +6,27 @@ module Engine
       module Board
         CLUSTER_DIRECTIONS = %w[S SSW SW W NW NNW N NNE NE E SE SSE].freeze
 
+        COLONIES = %i[normal miner tourist convict].freeze
+
         attr_reader :edge_stops
 
         def setup_board
           @edge_stops = @virtual_hexes.to_h { |hex| [hex.location_name, hex.tile.towns.first] }.compact
+          @corporations.each do |corporation|
+            corporation.tokens.each_with_index do |token, index|
+              next if index.zero?
+
+              token.type = self.class::COLONIES[index]
+              update_colony_logos(token)
+            end
+          end
+        end
+
+        def update_colony_logos(token)
+          prefix = "/logos/22Mars/colonies.svg##{token.corporation.id}-"
+          suffix = '-map' if token.used
+          token.logo = "#{prefix}#{token.type}#{suffix}"
+          token.simple_logo = "#{prefix}#{token.type.to_s[0].upcase}#{suffix}"
         end
 
         def board_coordinates
@@ -161,6 +178,18 @@ module Engine
           return false if to.name == 'AAP'
 
           super
+        end
+
+        def colony_allowed?(token, city)
+          return false if city.available_slots.zero?
+          return false if city.tile.cities.any? do |c|
+                            c.tokens.any? do |t|
+                              t && t != token && t.corporation == token.corporation
+                            end
+                          end
+          return true if token.type == :normal
+
+          city.tokens.compact.all? { |t| [:normal, :robot, token.type].include?(t.type) }
         end
       end
     end

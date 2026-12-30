@@ -214,6 +214,9 @@ module View
             )
             process_action(action)
           else
+            return if place_token_step.respond_to?(:available_token_slot?) &&
+                      !place_token_step.available_token_slot?(entity, @city, @slot_index)
+
             # If there's a choice of tokens of different types show the selector, otherwise just place
             next_tokens = place_token_step.available_tokens(entity)
             if next_tokens.size == 1 && place_token_step
@@ -256,11 +259,20 @@ module View
         end
 
         def render_slot_icon
-          icon = @city&.slot_icons&.[](@slot_index)
+          icon = @city.slot_icons[@slot_index]
+          transform = ''
+          if icon.loc == :outside && (@token || @reservation)
+            slots = @city.slots(all: true)
+            angle = 360 * @slot_index / slots
+            angle -= 45 if slots == 4
+            angle -= 90 if slots == 2
+            transform = "rotate(#{angle}) translate(0 -#{@radius + ICON_RADIUS}) rotate(#{-angle})"
+          end
 
           h(:image,
             attrs: {
               href: icon.image,
+              transform: transform,
               x: -ICON_RADIUS,
               y: -ICON_RADIUS,
               width: "#{ICON_RADIUS * 2}px",

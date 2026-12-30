@@ -190,4 +190,47 @@ describe Engine::Game::G22Mars::Game do
     lay(miner, mine, '7')
     expect(permit.revenue).to eq(0)
   end
+
+  it 'distinguishes colony types with icons or letters and adds the owner on the map' do
+    start(corporation)
+    home = game.hex_by_id(corporation.coordinates)
+    destination = game.hex_by_id('D7')
+    add_track(home, [home.neighbor_direction(destination)])
+    city = add_track(destination, [destination.neighbor_direction(home)])
+    round = operate(step::Token)
+    tokens = corporation.tokens
+
+    expect(tokens.first.logo).to eq(corporation.logo)
+    prefix = '/logos/22Mars/colonies.svg#TRE-'
+    expect(tokens.drop(1).map(&:logo)).to eq(%w[miner tourist convict].map { |type| prefix + type })
+    expect(tokens.drop(1).map(&:simple_logo)).to eq(%w[M T C].map { |letter| prefix + letter })
+
+    round.process_action(Engine::Action::PlaceToken.new(corporation, city: city, slot: 0, token_type: :convict))
+    convict = city.tokens.first
+    expect(convict.logo).to end_with('#TRE-convict-map')
+    expect(convict.simple_logo).to end_with('#TRE-C-map')
+  end
+
+  it 'offers token placement only on the reachable cluster of a C-C hex' do
+    company = game.corporation_by_id('SRC')
+    home = game.hex_by_id(corporation.coordinates)
+    destination = game.hex_by_id('E8')
+    edge = destination.neighbor_direction(home)
+    start(corporation)
+    add_track(home, [home.neighbor_direction(destination)])
+    destination.lay(Engine::Tile.from_code('clusters', :green,
+                                           "label=CC;city=revenue:30;city=revenue:30;path=a:#{edge},b:_0;" \
+                                           "path=a:#{(edge + 1) % 6},b:_1"))
+    city, other = destination.tile.cities
+    round = operate(step::Token)
+    tokener = round.active_step
+
+    expect(tokener.available_hex(corporation, destination)).to be(true)
+    expect(tokener.available_token_slot?(corporation, city, 0)).to be(true)
+    expect(tokener.selectable_token_choices(corporation, other)).to be_empty
+    wrong_city = Engine::Action::PlaceToken.new(corporation, city: other, slot: 0, token_type: :miner)
+    expect { round.process_action(wrong_city) }.to raise_error(Engine::GameError, /not connected/)
+    city.add_reservation!(company, 0)
+    expect(tokener.available_token_slot?(corporation, city, 0)).to be(false)
+  end
 end
