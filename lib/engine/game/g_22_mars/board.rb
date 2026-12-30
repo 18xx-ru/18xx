@@ -5,8 +5,19 @@ module Engine
     module G22Mars
       module Board
         CLUSTER_DIRECTIONS = %w[S SSW SW W NW NNW N NNE NE E SE SSE].freeze
-
         COLONIES = %i[normal miner tourist convict].freeze
+        MILITARY_BASE_VALUES = [70, 30, 50].freeze
+        MILITARY_BASE_COLORS = %w[green red yellow].freeze
+
+        module RevoltingColony
+          def blocks?(corporation)
+            if corporation && !tokens.include?(nil) && tokens.any? { |token| token.type == :revolt }
+              return !tokened_by?(corporation, types: [:convict])
+            end
+
+            super
+          end
+        end
 
         attr_reader :edge_stops
 
@@ -113,6 +124,18 @@ module Engine
           tile.color == :black
         end
 
+        def black_revenue(corporation, city)
+          slot = city.tokens.index { |t| t&.corporation == corporation }
+          slot ? self.class::MILITARY_BASE_VALUES[slot] : city.max_revenue
+        end
+
+        def build_military_base!(city)
+          city.tokens.compact.select { |token| token.type == :revolt }.each { |token| remove_colony!(token) }
+          self.class::MILITARY_BASE_COLORS.each_with_index do |color, slot|
+            city.slot_icons[slot] = Part::Icon.new("22Mars/#{color}", loc: :outside)
+          end
+        end
+
         def cluster_direction(city)
           edge = city.tile.preferred_city_town_edges[city]
           self.class::CLUSTER_DIRECTIONS[(edge * 2).to_i]
@@ -173,7 +196,11 @@ module Engine
         def upgrades_to?(from, to, special = false, selected_company: nil)
           return false if from.preprinted && from.color != :white
           return false if black_tile?(from)
-          return false if black_tile?(to)
+          if black_tile?(to)
+            return revolt_happened? && @phase.tiles.include?(:black) && from.cities.one? && from.paths_are_subset_of?(to.paths)
+          end
+
+          return false if from.color != :white && from.cities.any? { |city| revolting?(city) }
 
           return false if to.name == 'AAP'
 
@@ -181,7 +208,7 @@ module Engine
         end
 
         def colony_allowed?(token, city)
-          return false if city.available_slots.zero?
+          return false if revolting?(city) || city.available_slots.zero?
           return false if city.tile.cities.any? do |c|
                             c.tokens.any? do |t|
                               t && t != token && t.corporation == token.corporation
@@ -190,6 +217,37 @@ module Engine
           return true if token.type == :normal
 
           city.tokens.compact.all? { |t| [:normal, :robot, token.type].include?(t.type) }
+        end
+
+        def revolt_colonies!
+          @hexes.each do |hex|
+            hex.tile.cities.each do |city|
+              city.tokens.compact.each do |token|
+                next unless token.type == :convict
+
+                token.type = :revolt
+                token.status = :flipped
+                city.extend(RevoltingColony)
+              end
+            end
+          end
+          @corporations.each { |corp| corp.tokens.reject! { |token| !token.used && token.type == :convict } }
+          @graph.clear_graph_for_all
+        end
+
+        def revolting?(city)
+          city.tokens.any? { |token| token&.type == :revolt }
+        end
+
+        def update_tile_lists(tile, old_tile)
+          super
+          # After a first lay, either C-C cluster can receive the revolt token.
+          tile.cities.each { |c| c.extend(RevoltingColony) } if old_tile.cities.any? { |city| revolting?(city) }
+        end
+
+        def blocked_by_revolt?(corporation)
+          home = corporation.tokens.first.city
+          home && revolting?(home) && corporation.placed_tokens.none? { |t| %i[miner tourist].include?(t.type) }
         end
       end
     end

@@ -57,7 +57,11 @@ module Engine
           end
 
           def update_token!(action, _entity, tile, old_tile)
-            return if !old_tile.paths.empty? || tile.cities.size != 2
+            if @game.black_tile?(tile)
+              @game.build_military_base!(tile.cities.first)
+            elsif !old_tile.paths.empty? || tile.cities.size != 2
+              return
+            end
 
             return unless tile.cities.any? do |city|
               city.tokened? || !city.reservations.compact.empty? || (tile.cities.size > 1 && !city.extra_tokens.empty?)
