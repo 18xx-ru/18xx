@@ -5,6 +5,7 @@ require_relative 'meta'
 require_relative 'entities'
 require_relative 'map'
 require_relative 'board'
+require_relative 'cards'
 
 module Engine
   module Game
@@ -14,6 +15,7 @@ module Engine
         include Entities
         include Map
         include Board
+        include Cards
 
         GAME_END_CHECK = { stock_market: :current_or, fixed_round: :current_or }.freeze
 
@@ -22,9 +24,11 @@ module Engine
         BANK_CASH = :unlimited
         CURRENCY_FORMAT_STR = '%sc'
 
-        STARTING_CASH = { 2 => 450, 3 => 300, 4 => 225, 5 => 180 }.freeze
+        STARTING_CASH = { 2 => 350, 3 => 260, 4 => 225 }.freeze
 
         CERT_LIMIT = { 2 => 15, 3 => 12, 4 => 9, 5 => 7 }.freeze
+
+        PLAYER_VALUE_INCLUDES_COMPANIES = false
 
         CERT_LIMIT_INCLUDES_PRIVATES = false
 
@@ -190,27 +194,7 @@ module Engine
         end
 
         def setup_preround
-          revolts, permits = @companies.partition(&:revolt?)
-          sorted_permits = permits.sort_by { rand }
-          sorted_revolts = revolts.sort_by { rand }
-
-          @companies = sorted_permits.take(@players.size)
-          assigned_companies = sorted_permits.drop(@players.size) + sorted_revolts
-
-          assigned_companies.zip(@corporations).each do |company, corporation|
-            if corporation
-              company.owner = corporation
-              corporation.companies << company
-              @log << "#{company.name} is assigned to #{corporation.name}"
-            else
-              company.close!
-              @log << "#{company.name} is discarded"
-            end
-          end
-        end
-
-        def unowned_purchasable_companies
-          @companies
+          setup_cards
         end
 
         def init_round
