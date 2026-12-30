@@ -1,0 +1,69 @@
+# frozen_string_literal: true
+
+module Engine
+  module Game
+    module G22Mars
+      module Board
+        def board_coordinates
+          @board_coordinates ||= begin
+            regions = self.class::REGIONS
+            legacy_fixed_map = @optional_rules.include?(:fixed_map)
+            order = legacy_fixed_map ? regions : regions.sort_by { rand }
+            order = order.take(3) if reduced?
+            coords = {}
+            order.each_with_index do |region, index|
+              center, *outer = regions[index]
+              # As in 18ESP, skip the low bits of the seeded generator. Its lowest bit alternates.
+              outer.rotate!((rand >> 12) % outer.size) unless legacy_fixed_map
+              coords.merge!(region.zip([center, *outer]).to_h)
+            end
+            coords
+          end
+        end
+
+        def game_corporations
+          super.filter_map do |corporation|
+            next unless (home = board_coordinates[corporation[:coordinates]])
+
+            corporation.merge(coordinates: home)
+          end
+        end
+
+        def game_hexes
+          white = {}
+          super[:white].each do |(id), code|
+            white[[board_coordinates[id]]] = code if board_coordinates[id]
+          end
+          hexes = { white: white, gray: super[:gray] }
+          hexes[:red] = alternative_region if reduced?
+          hexes
+        end
+
+        def alternative_region
+          center, *outer = self.class::REGIONS.last
+          stop = @optional_rules.include?(:olympus_mons) ? 'offboard=revenue:0' : 'town=revenue:10'
+          paths = Tile::ALL_EDGES.map { |edge| "path=a:#{edge},b:_0,lanes:3" }
+          region = { [center] => [stop, *paths].join(';') }
+          outer.each_with_index do |id, edge|
+            region[[id]] = [1, 0, -1].map.with_index do |offset, lane|
+              "path=a:#{(edge + offset) % 6},b:#{Hex.invert(edge)},b_lane:3.#{lane}"
+            end.join(';')
+          end
+          region
+        end
+
+        def location_name(coord)
+          if reduced? && coord == self.class::REGIONS.last.first
+            return @optional_rules.include?(:olympus_mons) ? 'Olympus Mons' : 'Red Desert'
+          end
+
+          super(board_coordinates.key(coord))
+        end
+
+        def mining_areas
+          @mining_areas ||= self.class::MINES.transform_values { |id| board_coordinates[id] }.compact
+        end
+      end
+    end
+  end
+end

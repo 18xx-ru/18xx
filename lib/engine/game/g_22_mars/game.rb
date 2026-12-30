@@ -4,6 +4,7 @@ require_relative '../base'
 require_relative 'meta'
 require_relative 'entities'
 require_relative 'map'
+require_relative 'board'
 
 module Engine
   module Game
@@ -12,6 +13,7 @@ module Engine
         include_meta(G22Mars::Meta)
         include Entities
         include Map
+        include Board
 
         GAME_END_CHECK = { stock_market: :current_or, fixed_round: :current_or }.freeze
 
@@ -177,6 +179,14 @@ module Engine
 
         def game_end_check_fixed_round?
           @or == LAST_OR
+        end
+
+        def reduced?
+          @players.size == 2 || (@players.size == 3 && @optional_rules.intersect?(%i[three_regions olympus_mons]))
+        end
+
+        def initialize_seed(seed)
+          super(seed.to_s.empty? ? nil : seed.to_i)
         end
 
         def setup_preround
