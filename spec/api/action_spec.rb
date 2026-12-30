@@ -103,6 +103,19 @@ describe 'POST /api/game/<game_id>/action', :api do
       Action.dataset.multi_insert(rows)
     end
 
+    context 'with a 22Mars priority auction' do
+      let(:fixture) { '22Mars/31' }
+      let(:action_id) { 5 }
+
+      it 'settles all four bids before the first stock purchase' do
+        actions[4..7].each_with_index { |bid, index| expect_success(bid, user: player(index + 1)) }
+        expect(game.reload.acting.to_a).to eq([player(4).id])
+        expect(game.actions_h(include_actions: true).last(4).map { |a| a['bids'] }).to eq([[1], [4], [0], [6]])
+        expect_success(actions[8], user: player(4))
+        expect(game.reload.acting.to_a).to eq([player(2).id])
+      end
+    end
+
     [
       ['the first bid', '1889/314', 1, { by: 1, round: 'Auction Round', turn: 1, acting: 2 }],
       ['a train discard', '1889/314', 340, { by: 3, round: 'Operating Round', turn: 6, acting: 2 }],
