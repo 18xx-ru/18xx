@@ -72,6 +72,9 @@ module View
         routes = @routes
         routes = @historical_routes if routes.none?
 
+        layer = View::Game.const_get(map_game.map_layer) if map_game.respond_to?(:map_layer)
+        @layer_margin = layer ? layer::MARGIN : 0
+        @hexes.select! { |hex| layer.draw_hex?(hex) } if layer
         @hexes.map! do |hex|
           clickable = @show_starting_map ? false : step&.available_hex(entity_or_entities, hex)
           opacity = clickable ? 1.0 : 0.5
@@ -101,7 +104,8 @@ module View
           )
         end
 
-        children = [render_map(routes)]
+        overlay = h(layer, game: map_game, routes: @show_starting_map ? [] : routes, start_pos: @start_pos) if layer
+        children = [render_map(routes, overlay)]
 
         if current_entity && @tile_selector
           left = (@tile_selector.x + map_x) * @scale
@@ -191,25 +195,29 @@ module View
       end
 
       def map_x
-        GAP + FONT_SIZE
+        @layer_margin + GAP + FONT_SIZE
       end
 
       def map_y
-        GAP + (@layout == :flat ? (FONT_SIZE / 2) : FONT_SIZE)
+        @layer_margin + GAP + (@layout == :flat ? (FONT_SIZE / 2) : FONT_SIZE)
       end
 
       def map_size
+        padding = (2 * GAP) + @layer_margin
+        padding += FONT_SIZE / 2 if @layer_margin.positive?
         if @layout == :flat
-          [((((@cols.size * 1.5) + 0.5) * EDGE_LENGTH) + (2 * GAP)) * map_zoom,
-           ((((@rows.size / 2) + 0.5) * SIDE_TO_SIDE) + (2 * GAP)) * map_zoom]
+          [((((@cols.size * 1.5) + 0.5) * EDGE_LENGTH) + padding) * map_zoom,
+           ((((@rows.size / 2) + 0.5) * SIDE_TO_SIDE) + padding) * map_zoom]
         else
-          [(((((@cols.size / 2) + 0.5) * SIDE_TO_SIDE) + (2 * GAP)) + 1) * map_zoom,
-           ((((@rows.size * 1.5) + 0.5) * EDGE_LENGTH) + (2 * GAP)) * map_zoom]
+          [(((((@cols.size / 2) + 0.5) * SIDE_TO_SIDE) + padding) + 1) * map_zoom,
+           ((((@rows.size * 1.5) + 0.5) * EDGE_LENGTH) + padding) * map_zoom]
         end
       end
 
-      def render_map(routes)
+      def render_map(routes, overlay)
         width, height = map_size
+        overlay_id = overlay ? 'map-layer' : 'map-sea-routes'
+        overlay ||= h(SeaCrossings, routes: routes, start_pos: @start_pos)
 
         props = {
           attrs: {
@@ -222,15 +230,15 @@ module View
         h(:svg, props, [
           h(:g, { attrs: { transform: "scale(#{@scale})" } }, [
             h(:g, { attrs: { id: 'map-hexes', transform: "translate(#{map_x} #{map_y})" } }, @faded_hexes + @hexes),
-            h(:g, { attrs: { id: 'map-sea-routes', transform: "translate(#{map_x} #{map_y})" } },
-              [h(SeaCrossings, routes: routes, start_pos: @start_pos)]),
+            h(:g, { attrs: { id: overlay_id, transform: "translate(#{map_x} #{map_y})" } },
+              [overlay]),
             h(Axis,
               cols: @cols,
               rows: @rows,
               axes: @game.axes,
               layout: @layout,
               font_size: FONT_SIZE,
-              gap: GAP,
+              gap: GAP + @layer_margin,
               map_x: map_x,
               map_y: map_y,
               start_pos: @start_pos),
