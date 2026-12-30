@@ -406,5 +406,169 @@ describe Engine::Game::G22Mars::Game do
       expect(game.stop_revenues(route, route.visited_stops)).to match_array([50, 10])
     end
 
+    it 'keeps unused Labor Transports income until revolt and stacks Paradise City with the VIP plan' do
+      start
+      city = station('D5')
+      place(city, :normal)
+      place(city, :tourist, game.corporations.last)
+      stops = [city, game.edge_stops.fetch('outpost-C')]
+      labor, paradise, vip, evacuation = %w[LT PC VEP TE].map { |id| give(id) }
+      train = game.depot.upcoming.first
+      game.buy_train(corp, train, :free)
+      steps = Engine::Game::G22Mars::Step
+      operate(steps::Track, steps::Route, steps::Dividend)
+      use(labor, "assign #{corp.id}")
+      2.times { game.round.process_action(Engine::Action::Pass.new(corp)) }
+      use(labor, 'labor')
+      route = route_for(train, *stops)
+      expect { game.round.process_action(Engine::Action::RunRoutes.new(corp, routes: [route])) }
+        .not_to change(labor, :revenue)
+      expect(labor).not_to be_activated
+
+      use(paradise, 'D5')
+      revolt
+      expect(labor).to be_closed
+      operate
+      use(vip, 'activate')
+      expect(route_for(train, *stops).revenue).to eq(route.revenue + 20)
+      use(evacuation, 'D5:0:1')
+      expect(route_for(train, *stops).revenue).to eq(route.revenue)
+    end
+  end
+
+  it 'lets a corporation pay for a revolt card with the proceeds of a share sale' do
+    start
+    place(station('D5'), :convict)
+    riot = give('SR', corp)
+    revolt
+    corp.set_cash(10, game.bank)
+    game.instance_variable_set(:@round, game.operating_round(1))
+    round = game.round
+    round.setup
+
+    expect(round.actions_for(riot)).to be_empty
+    round.process_action(Engine::Action::SellShares.new(corp, shares: [corp.ipo_shares.first]))
+    expect { use(riot, 'D5:0:0 flip') }.to change(corp, :cash).by(-20)
+    expect(riot).to be_closed
+  end
+
+  it 'offers a player’s unused revolt card as the last action of the turn' do
+    start
+    vip = give('VEP')
+    (corp.companies + player.companies - [vip]).each(&:close!)
+    revolt
+    operate
+    game.round.process_action(Engine::Action::Pass.new(corp))
+
+    expect(game.round.active_step).to be_a(Engine::Game::G22Mars::Step::UseCards)
+    use(vip, 'activate')
+    expect(game.vip_evacuation).to be(vip)
+    expect(game.round).to be_finished
+  end
+
+  it 'blocks a revolting home again when Tourist Evacuation removes the last tourist' do
+    start
+    game.place_home_token(corp)
+    place(station(corp.coordinates), :convict, game.corporations.last)
+    place(station('D5'), :tourist)
+    evacuation = give('TE')
+    revolt
+    operate
+
+    expect(game.blocked_by_revolt?(corp)).to be(false)
+    use(evacuation, 'D5:0:0')
+    expect(game.blocked_by_revolt?(corp)).to be(true)
+  end
+
+  it 'lets a blocked corporation clear its home before losing its turn' do
+    start
+    game.place_home_token(corp)
+    place(station(corp.coordinates), :convict, game.corporations.last)
+    forces = give('SFO')
+    revolt
+    game.instance_variable_set(:@round, game.operating_round(1))
+    game.round.setup
+
+    expect(game.blocked_by_revolt?(corp)).to be(true)
+    use(forces, 'D9:0:1')
+    expect(game.blocked_by_revolt?(corp)).to be(false)
+    expect(game.round.active_step).to be_a(Engine::Game::G22Mars::Step::TradeShares)
+  end
+
+  it 'flips one revolt token or removes an entire cluster, charging each owner once' do
+    start
+    city = station('D5')
+    token = place(city, :convict)
+    other = place(city, :convict, game.corporations.last)
+    riot = give('SR')
+    forces = give('SFO', corp)
+    revolt
+    operate
+    expect { use(riot, 'D5:0:0 flip') }.to change(player, :cash).by(-20)
+    expect(token.type).to eq(:convict)
+    expect(token.status).to be_nil
+    expect { use(forces, 'D5:0:1') }.to change(corp, :cash).by(-20)
+    expect(city.tokens.compact).to eq([token])
+    expect(other.corporation.tokens).not_to include(other)
+    expect(game.revolting?(city)).to be(false)
+  end
+
+  it 'lets only the restored convict owner run through a full revolting cluster for zero revenue' do
+    start
+    home = station('D9')
+    destination = station('D5')
+    tile = Engine::Tile.from_code('colony', :yellow, 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:3,b:_0')
+    game.hex_by_id('D7').lay(tile)
+    city = tile.cities.first
+    other = game.corporations.last
+    game.place_home_token(corp)
+    train = game.trains.find { |t| t.name == '3' }
+    game.buy_train(corp, train, :free)
+    place(city, :convict)
+    place(city, :convict, other)
+    riot = give('SR')
+
+    revolt
+    operate
+    expect(game.graph.connected_nodes_by_token(corp, home)).not_to have_key(destination)
+    expect { route_for(train, home, city, destination).revenue }.to raise_error(Engine::GameError, /Route is not connected/)
+    use(riot, 'D7:0:0 flip')
+
+    expect(city.blocks?(corp)).to be(false)
+    expect(city.blocks?(other)).to be(true)
+    expect(game.graph.connected_nodes_by_token(corp, home)).to have_key(destination)
+    route = route_for(train, home, city, destination)
+    expect(route.visited_stops).to contain_exactly(home, city, destination)
+    expect(game.stop_revenues(route, route.visited_stops)[1]).to eq(0)
+    expect(route.revenue).to eq(70)
+  end
+
+  it 'offers evacuation after revolt and lets the owner stop early after paying once' do
+    start
+    city = station('D5')
+    3.times { |i| place(city, :tourist, game.corporations[i]) }
+    evacuation = give('TE')
+    vip = give('VEP')
+    placement = Engine::Game::G22Mars::Step::Token.new(game, game.round)
+    expect(placement.help).to include('convicts add 20c')
+    revolt
+    operate
+    expect(placement.description).to eq('Place a Colony (M or T)')
+    expect(placement.help).to include('tourists add 10c')
+    expect(placement.help).not_to include('convicts')
+    expect(game.show_map_legend?).to be_falsey
+    use(vip, 'activate')
+    expect(placement.help).to include('tourists add 20c')
+    expect(game.show_map_legend?).to be(true)
+    expect(game.map_legend.flatten).to include({ text: vip.name })
+    expect(chooser.choices_ability(vip)).to be_empty
+    expect(game.card_bonus(corp, city)).to eq(30)
+    cash = player.cash
+    use(evacuation, 'D5:0:0')
+    game.round.process_action(Engine::Action::Choose.new(corp, choice: 'D5:0:1'))
+    game.round.process_action(Engine::Action::Pass.new(corp))
+    expect(game.card_bonus(corp, city)).to eq(10)
+    expect(player.cash).to eq(cash - 20)
+    expect(evacuation).to be_closed
   end
 end

@@ -5,7 +5,9 @@ module Engine
     module G22Mars
       module Cards
         ASSIGNMENT_TOKENS = { 'PC' => '/icons/22Mars/paradise.svg' }.freeze
-        attr_reader :opening_permits
+        REVOLT_COST = 20
+
+        attr_reader :opening_permits, :vip_evacuation
 
         def setup_cards
           revolts, permits = @companies.partition(&:revolt?)
@@ -89,6 +91,7 @@ module Engine
           if stop.city?
             value += 10 if stop.hex.assigned?('PC')
             value += 10 if stop == @robot_factory&.city
+            value += 10 * stop.tokens.count { |t| t&.type == :tourist } if @vip_evacuation
           end
           if corporation && labor_stop?(stop)
             card = company_by_id('LT')
@@ -139,6 +142,12 @@ module Engine
           @graph.clear_graph_for_all
         end
 
+        def evacuate_vips!(card)
+          @log << "#{card.owner.name} activates #{card.name}. Each tourist token is worth an extra 10c"
+          @vip_evacuation = card
+          card.close!
+        end
+
         def show_map_legend?
           !!@vip_evacuation
         end
@@ -149,6 +158,27 @@ module Engine
             [{ text: @vip_evacuation.name }],
             [{ text: 'All trains earn +10c per tourist token' }],
           ]
+        end
+
+        def use_revolt_card!(card, token, flip: false)
+          card.owner.spend(REVOLT_COST, @bank)
+          @log << "#{card.owner.name} pays #{format_currency(REVOLT_COST)} for #{card.name}"
+          case card.id
+          when 'SFO'
+            token.city.tokens.compact.select { |t| t.type == :revolt }.each { |t| remove_colony!(t) }
+          when 'SR'
+            if flip
+              token.type = :convict
+              token.status = nil
+              @log << "#{token.corporation.name} restores a convict token on #{token.hex.id}"
+              @graph.clear_graph_for_all
+            else
+              remove_colony!(token)
+            end
+          when 'TE'
+            remove_colony!(token)
+          end
+          card.close!
         end
 
         def remove_colony!(token)

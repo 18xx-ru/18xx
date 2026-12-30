@@ -202,6 +202,7 @@ module Engine
             G22Mars::Step::ColonySlots,
             G22Mars::Step::AmusementPark,
             G22Mars::Step::SpecialChoose,
+            [G22Mars::Step::UseCards, { blocked_only: true }],
             G22Mars::Step::Revolt,
             G22Mars::Step::TradeShares,
             G22Mars::Step::BuyTrain,
