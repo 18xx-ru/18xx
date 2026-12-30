@@ -6,6 +6,7 @@ require_relative 'entities'
 require_relative 'map'
 require_relative 'board'
 require_relative 'cards'
+require_relative 'finance'
 
 module Engine
   module Game
@@ -16,6 +17,7 @@ module Engine
         include Map
         include Board
         include Cards
+        include Finance
 
         GAME_END_CHECK = { stock_market: :current_or, fixed_round: :current_or }.freeze
 
