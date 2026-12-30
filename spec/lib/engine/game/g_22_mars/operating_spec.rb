@@ -48,6 +48,38 @@ describe Engine::Game::G22Mars::Game do
     expect(route_for('8', nodes.reverse).revenue).to eq(170)
   end
 
+  it 'only extends the hyperdrive train when its route includes an outpost' do
+    left = station('D5', [3], 20)
+    right = station('D15', [0], 30)
+    left.place_token(corporation, corporation.tokens.first, free: true, check_tokenable: false)
+    route = route_for('2', [left, game.edge_stops.fetch('outpost-C'), right])
+    expect { route.revenue }.to raise_error(Engine::RouteTooLong)
+    game.attach_hyperdrive!(game.company_by_id('PH'), route.train)
+    expect(route.revenue).to eq(70)
+    expect(game.route_train_distance(route, game.train_by_id('2-1'))).to eq(2)
+    expect(game.route_train_distance(Engine::Route.new(game, game.phase, route.train), route.train)).to eq(2)
+  end
+
+  it 'requires a route, pays 20% per share, and forces a dividend at 35c' do
+    start(corporation, 90)
+    game.stock_market.move(corporation, [7, 0])
+    city = station('C14', [0], 20)
+    route = route_for('2', [city, game.edge_stops.fetch('outpost-A')])
+    round = operate(step::SpecialChoose, step::Track, step::Route, step::Dividend)
+    round.process_action(Engine::Action::Pass.new(corporation))
+    expect { round.process_action(Engine::Action::RunRoutes.new(corporation, routes: [])) }.to raise_error(Engine::GameError)
+    [{ extra_revenue: 0.5 }, { subsidy: 0.5 }].each do |amount|
+      action = Engine::Action::RunRoutes.new(corporation, routes: [route], **amount)
+      expect { round.process_action(action) }.to raise_error(Engine::GameError, /No additional revenue/)
+    end
+    round.process_action(Engine::Action::RunRoutes.new(corporation, routes: [route]))
+    expect(round.active_step.dividend_types).to eq([:payout])
+    expect(round.active_step.share_price_change(corporation, 70)[:share_times]).to eq(2)
+    expect { round.process_action(Engine::Action::Dividend.new(corporation, kind: 'payout')) }
+      .to change { corporation.owner.cash }.by(8).and change(corporation, :cash).by(32)
+    expect(corporation.share_price.price).to eq(40)
+  end
+
   it 'skips a blockaded operator exactly once and continues with the next corporation' do
     start(corporation, 90)
     start(other, 60)

@@ -200,6 +200,7 @@ module Engine
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
             G22Mars::Step::ColonySlots,
+            G22Mars::Step::SpecialChoose,
             G22Mars::Step::Revolt,
             G22Mars::Step::TradeShares,
             G22Mars::Step::BuyTrain,
@@ -207,6 +208,7 @@ module Engine
             G22Mars::Step::Route,
             G22Mars::Step::Dividend,
             G22Mars::Step::Token,
+            G22Mars::Step::UseCards,
           ], round_num: round_num)
         end
 
@@ -361,6 +363,13 @@ module Engine
           raise GameError, 'A mining permit is required for this route'
         end
 
+        def route_train_distance(route, train)
+          return super unless hyperdrive?(train)
+          return super unless route&.visited_stops&.any?(&:town?)
+
+          train.distance + 1
+        end
+
         def revenue_for(route, stops)
           stop_revenues(route, stops).sum
         end
@@ -391,7 +400,7 @@ module Engine
               value += token.type == :convict ? 20 : 10
             end
           end
-          value
+          value + card_bonus(route.corporation, stop)
         end
 
         def map_layer

@@ -336,6 +336,44 @@ describe Engine::Game::G22Mars::Game do
     expect(game.black_revenue(corporation, black.cities.first)).to eq(50)
   end
 
+  it 'clears revolt markers, lets the builder assign occupied military slots, and honors a later slot choice' do
+    start(corporation)
+    hex = game.hex_by_id(corporation.coordinates)
+    old_tile = game.tiles.find { |tile| tile.name == 'M9' }
+    hex.lay(old_tile)
+    city = old_tile.cities.first
+    convict = place(city, game.corporation_by_id('IG'), :convict)
+    robot_card = game.company_by_id('RF')
+    game.assign_card!(robot_card, corporation)
+    game.place_factory!(robot_card, city, false)
+    revolt
+    expect(game.blocked_by_revolt?(corporation)).to be(true)
+    game.phase.next! until game.phase.tiles.include?(:black)
+
+    round = operate(step::ColonySlots, step::Track)
+    black = lay(corporation, hex, 'MB')
+    expect(round.active_step.choices.size).to eq(6)
+    round.process_action(Engine::Action::Choose.new(corporation, choice: '021'))
+    city = black.cities.first
+    expect(city.tokens.map { |token| token&.type }).to eq([:normal, :robot, nil])
+    expect(city.slot_icons.values.map(&:name)).to eq(%w[green red yellow])
+    expect(convict.corporation.tokens).not_to include(convict)
+    expect(game.blocked_by_revolt?(corporation)).to be(false)
+
+    guest = game.corporation_by_id('NWC')
+    start(guest)
+    home = game.hex_by_id(guest.coordinates)
+    add_track(home, [home.neighbor_direction(hex)])
+    round = operate(step::Token, entity: guest)
+    wrong_slot = Engine::Action::PlaceToken.new(guest, city: city, slot: 1, token_type: :miner)
+    expect { round.process_action(wrong_slot) }.to raise_error(Engine::GameError, /open colony slot/)
+    place_token = Engine::Action::PlaceToken.new(guest, city: city, slot: 2, token_index: 1).to_h
+    round.process_action(Engine::Action::PlaceToken.from_h(place_token, game))
+
+    expect(city.tokens[2]).to have_attributes(corporation: guest, type: :miner)
+    expect([corporation, guest, game.corporation_by_id('MS')].map { |corp| game.black_revenue(corp, city) }).to eq([70, 50, 30])
+  end
+
   context 'with three regions' do
     let(:extra_rule) { [] }
     let(:game) { described_class.new(%w[A B], seed: 5887, optional_rules: extra_rule) }

@@ -247,7 +247,9 @@ module Engine
 
         def blocked_by_revolt?(corporation)
           home = corporation.tokens.first.city
-          home && revolting?(home) && corporation.placed_tokens.none? { |t| %i[miner tourist].include?(t.type) }
+          return false if !home || home.hex.id != corporation.coordinates
+
+          revolting?(home) && corporation.placed_tokens.none? { |t| %i[miner tourist].include?(t.type) }
         end
       end
     end
