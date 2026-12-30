@@ -10,7 +10,10 @@ module Engine
           def actions(entity)
             return super if entity != current_entity || !must_buy_train?(entity)
 
-            ['buy_train']
+            actions = ['buy_train']
+            actions << 'sell_shares' if must_issue_before_ebuy?(entity)
+            actions << 'bankrupt' if @game.can_go_bankrupt?(entity.owner, entity, self)
+            actions
           end
 
           def can_buy_train?(entity = current_entity, _shell = nil)
@@ -30,8 +33,10 @@ module Engine
             trains = []
             depot_train = @depot.min_depot_train
             funds = entity.cash
+            funds += entity.owner.cash if president_may_contribute?(entity)
             trains << depot_train if depot_train && room?(entity) && funds >= depot_train.price
             return trains if entity.cash.zero?
+            return trains if @last_share_sold_price && must_buy_train?(entity)
 
             room = @game.train_limit(entity) - entity.trains.size
             return trains unless room.positive?
@@ -64,6 +69,40 @@ module Engine
             super
           end
 
+          def must_issue_before_ebuy?(entity)
+            !issuable_shares(entity).empty?
+          end
+
+          def president_may_contribute?(entity, _shell = nil)
+            super && ebuy_president_can_contribute?(entity)
+          end
+
+          def can_ebuy_sell_shares?(entity)
+            president_may_contribute?(entity) && entity.cash + entity.owner.cash < @depot.min_depot_price
+          end
+
+          def issue_corp_name(bundle)
+            bundle.corporation.name
+          end
+
+          def can_sell?(entity, bundle)
+            return false if bundle.partial? || bundle.share_price || entity != bundle.owner
+            return issuable_shares(entity).include?(bundle) if entity == current_entity
+            return false if entity != current_entity.owner || !can_ebuy_sell_shares?(current_entity)
+
+            @game.can_dump?(entity, bundle) && super
+          end
+
+          def process_sell_shares(action)
+            raise GameError, 'Cannot sell these shares' if action.swap || !can_sell?(action.entity, action.bundle)
+
+            @last_share_sold_price = action.bundle.price_per_share unless action.entity == current_entity
+            @game.sell_shares_and_change_price(action.bundle)
+          end
+
+          def process_bankrupt(action)
+            @game.declare_bankrupt(action.entity.owner)
+          end
         end
       end
     end
