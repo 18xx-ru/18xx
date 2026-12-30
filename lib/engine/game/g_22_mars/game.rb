@@ -349,6 +349,10 @@ module Engine
           values
         end
 
+        def map_layer
+          'G22Mars::Outposts'
+        end
+
         def revenue_str(route)
           route.visited_stops.map { |stop| @edge_stops.key(stop) || stop.hex.name }.join('–')
         end
