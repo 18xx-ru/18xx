@@ -11,7 +11,7 @@ module Engine
             sym: 'VEP',
             type: :revolt,
             value: 0,
-            desc: 'After revolt, use once at the start of an operating turn to add 10c to every tourist colony (T). '\
+            desc: 'After revolt, use once during an operating turn to add 10c to every tourist colony (T). '\
                   'This increase applies to all trains stopping at T colonies.',
             color: :red,
             text_color: :white,
@@ -21,7 +21,7 @@ module Engine
             sym: 'SR',
             type: :revolt,
             value: 0,
-            desc: 'After revolt, pay 20c at the start of an operating turn to remove one revolt token '\
+            desc: 'After revolt, pay 20c during an operating turn to remove one revolt token '\
                   'or turn it back into a convict token.',
             color: :red,
             text_color: :white,
@@ -31,7 +31,7 @@ module Engine
             sym: 'TE',
             type: :revolt,
             value: 0,
-            desc: 'After revolt, pay 20c at the start of an operating turn to remove up to three tourist tokens.',
+            desc: 'After revolt, pay 20c during an operating turn to remove up to three tourist tokens.',
             color: :red,
             text_color: :white,
           },
@@ -40,7 +40,7 @@ module Engine
             sym: 'SFO',
             type: :revolt,
             value: 0,
-            desc: 'After revolt, pay 20c at the start of an operating turn to remove all revolt tokens in one cluster.',
+            desc: 'After revolt, pay 20c during an operating turn to remove all revolt tokens in one cluster.',
             color: :red,
             text_color: :white,
           },

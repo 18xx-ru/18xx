@@ -7,6 +7,60 @@ describe Engine::Game::G22Mars::Game do
   let(:players) { %w[A B C D] }
   let(:game) { described_class.new(players, seed: seed) }
   let(:player) { game.players.first }
+  let(:corp) { game.corporations.first }
+  let(:chooser) { game.round.steps.find { |step| step.is_a?(Engine::Game::G22Mars::Step::SpecialChoose) } }
+
+  def start
+    game.par_corporation(corp, game.stock_market.par_prices.first)
+    game.share_pool.buy_shares(player, corp.presidents_share)
+    game.take_charter_card!(corp)
+  end
+
+  def operate(*steps)
+    round = Engine::Round::Operating.new(game, [
+      Engine::Game::G22Mars::Step::SpecialChoose,
+      Engine::Game::G22Mars::Step::TradeShares,
+      *steps,
+      Engine::Game::G22Mars::Step::UseCards,
+    ])
+    game.instance_variable_set(:@round, round)
+    round.setup
+  end
+
+  def use(card, choice)
+    game.round.process_action(Engine::Action::ChooseAbility.new(card, choice: choice))
+  end
+
+  def give(id, owner = player)
+    card = game.company_by_id(id)
+    game.assign_card!(card, owner)
+    card
+  end
+
+  def station(id)
+    tile = game.tiles.find { |t| t.name == 'M9' && !t.hex }
+    game.hex_by_id(id).lay(tile)
+    tile.cities.first
+  end
+
+  def place(city, type, corporation = corp)
+    token = corporation.find_token_by_type(type)
+    city.place_token(corporation, token, free: true, check_tokenable: false)
+    token
+  end
+
+  def revolt
+    game.instance_variable_set(:@revolt_happened, true)
+    game.revolt_colonies!
+    game.revolt_cards!
+  end
+
+  def route_for(train, *stops)
+    route = Engine::Route.new(game, game.phase, train)
+    route.routes = [route]
+    stops.each { |stop| route.touch_node(stop) }
+    route
+  end
 
   it 'keeps four charter permits and all eligible mines on both board sizes' do
     [[2, []], [2, [:olympus_mons]], [3, [:three_regions]], [3, []], [4, []]].each do |count, options|
@@ -42,5 +96,220 @@ describe Engine::Game::G22Mars::Game do
      Engine::Action::Bid.new(player, company: first, price: 1)].each do |action|
       expect { game.round.process_action(action) }.to raise_error(Engine::GameError, /dealt permit/)
     end
+  end
+
+  it 'transfers income to the corporation on assignment and prevents using another player’s permit' do
+    start
+    mine = give('MAA')
+    other = give('RF', game.players.last)
+    operate
+    expect(game.round.actions_for(other)).to be_empty
+    expect { use(other, "assign #{corp.id}") }.to raise_error(Engine::GameError)
+    use(mine, "assign #{corp.id}")
+    expect(player.companies).not_to include(mine)
+    expect(mine.owner).to be(corp)
+    expect { game.payout_companies }.to change(corp, :cash).by(5)
+    revolt
+    expect(mine).not_to be_closed
+    expect(other).to be_closed
+  end
+
+  context 'with Government Decision' do
+    let(:seed) { 17_754 }
+
+    it 'operates from the new home when a revolt affects the original home' do
+      start
+      game.place_home_token(corp)
+      original_home = corp.tokens.first.city
+      new_home = game.hex_by_id('E6').tile.cities.first
+      game.move_colony!(give('GD'), corp.tokens.first, new_home)
+      place(original_home, :convict, game.corporations.last)
+
+      revolt
+      game.instance_variable_set(:@round, game.operating_round(1))
+      game.round.setup
+
+      expect(game.revolting?(original_home)).to be(true)
+      expect(corp.tokens.first.city).to be(new_home)
+      expect(game.blocked_by_revolt?(corp)).to be(false)
+      expect(game.round.active_step).to be_a(Engine::Game::G22Mars::Step::TradeShares)
+    end
+
+    it 'does not block a corporation for a revolt at the new location of its home token' do
+      start
+      game.place_home_token(corp)
+      destination = station('D5')
+      place(destination, :convict, game.corporations.last)
+      game.move_colony!(give('GD'), corp.tokens.first, destination)
+
+      revolt
+      expect(game.blocked_by_revolt?(corp)).to be(false)
+    end
+
+    it 'allows a normal colony when moving the home opens the first reachable slot' do
+      start
+      game.place_home_token(corp)
+      game.buy_train(corp, game.depot.upcoming.first, :free)
+      decision = give('GD')
+      home = game.tiles.find { |tile| tile.name == 'M3' }
+      clusters = game.tiles.find { |tile| tile.name == 'CC3' }
+      clusters.rotate!(3)
+      game.hex_by_id('C8').lay(home)
+      game.hex_by_id('C6').lay(clusters)
+
+      round = game.operating_round(1)
+      game.instance_variable_set(:@round, round)
+      round.setup
+      3.times { round.process_action(Engine::Action::Pass.new(corp)) }
+      expect(round.actions_for(corp)).not_to include('place_token')
+
+      use(decision, 'D9:0:0')
+      round.process_action(Engine::Action::Choose.new(corp, choice: home.cities.first.id))
+      expect(round.actions_for(corp)).to include('place_token')
+      city = clusters.cities.last
+      round.process_action(Engine::Action::PlaceToken.new(corp, city: city, slot: 0, token_type: :miner))
+      expect(city).to be_tokened_by(corp)
+      expect(round.actions_for(corp)).not_to include('place_token')
+    end
+
+    it 'offers Government Decision during colony placement and moves an owned colony' do
+      start
+      city = station('D5')
+      token = place(city, :miner)
+      tile = game.tiles.find { |t| t.name == 'CC3' }
+      tile.rotate!(3)
+      game.hex_by_id('E6').lay(tile)
+      decision = give('GD')
+      operate
+      expect(chooser.choices_ability(decision)).not_to have_key('D5:0:0')
+
+      dividend = Engine::Game::G22Mars::Step::Dividend.new(game, game.round)
+      game.round.steps << dividend
+      dividend.pass!
+      expect(chooser.choices_ability(decision)).to have_key('D5:0:0')
+
+      use(decision, 'D5:0:0')
+      expect(chooser.choices.values).to include('H5 S', 'H5 N')
+      destination = tile.cities.first.id
+      expect(chooser.choices[destination]).to eq('E6 N')
+      game.round.process_action(Engine::Action::Choose.new(corp, choice: destination))
+      expect(token.hex.id).to eq('E6')
+      expect(decision).to be_closed
+    end
+  end
+
+  it 'allows only the operating corporation to attach a hyperdrive and keeps it with the train on sale' do
+    start
+    other = game.corporations[1]
+    game.par_corporation(other, game.stock_market.par_prices.last)
+    game.share_pool.buy_shares(player, other.presidents_share)
+    game.take_charter_card!(other)
+    drive = give('PH')
+    train, other_train = game.depot.upcoming.take(2)
+    game.buy_train(corp, train, :free)
+    game.buy_train(other, other_train, :free)
+    operate
+
+    expect(chooser.choices_ability(drive).keys).to eq([train.id])
+    expect { use(drive, other_train.id) }.to raise_error(Engine::GameError, /Invalid choice/)
+    use(drive, train.id)
+    game.buy_train(other, train, 1)
+    expect(drive.owner).to eq(other)
+    expect(corp.companies).not_to include(drive)
+    expect(game.hyperdrive?(train)).to be(true)
+    other_train.operated = true
+    expect(other.trains.map { |t| game.train_purchase_name(t) }).to contain_exactly('2 (used)', '2 + Hyperdrive')
+  end
+
+  it 'removes only an eligible depot train, and keeps an attached hyperdrive until rust' do
+    start
+    availability = give('TA')
+    drive = give('PH')
+    train = game.depot.upcoming.first
+    game.buy_train(corp, train, :free)
+    operate
+    expect(chooser.choices_ability(availability).keys.grep(/^[2-5]-/).size).to eq(4)
+    expect { use(availability, '8-0') }.to raise_error(Engine::GameError, /Invalid choice/)
+    expect { use(availability, '5-0') }.to change { game.depot.upcoming.size }.by(-1)
+    expect(availability).to be_closed
+    use(drive, train.id)
+    expect(game.hyperdrive?(train)).to be(true)
+    expect(drive.revenue).to eq(0)
+    revolt
+    expect(drive).not_to be_closed
+    game.rust(train)
+    expect(drive).to be_closed
+    expect(game.hyperdrive?(train)).to be(false)
+  end
+
+  context 'with both colony improvements' do
+    let(:seed) { 17_754 }
+
+    it 'applies Paradise City to both C-C stops and the factory to one cluster, with an optional blocking slot' do
+      start
+      city = station('D5')
+      place(city, :miner)
+      paradise = give('PC')
+      factory = give('RF')
+      operate
+      expect(chooser.choices_ability(paradise)).not_to have_key('D5')
+      use(paradise, 'E6')
+      expect(game.hex_by_id('E6').tile.cities.map { |stop| game.card_bonus(corp, stop) }).to eq([10, 10])
+      expect(chooser.choices_ability(factory).keys).to include("#{city.id} slot", "#{city.id} under")
+      expect { use(factory, "#{city.id} slot") }.to change(city, :available_slots).by(-1)
+      expect(game.card_bonus(corp, city)).to eq(10)
+      expect(factory).to be_closed
+      expect(paradise).to be_closed
+    end
+
+    it 'lets a factory share a slot and adds Labor Transports only for its owner until revolt' do
+      start
+      city = station('D5')
+      place(city, :miner)
+      factory = give('RF')
+      labor = give('LT')
+      operate
+      expect { use(factory, "#{city.id} under") }.not_to change(city, :available_slots)
+      use(labor, "assign #{corp.id}")
+      game.round.labor_transports = true
+      game.use_labor_transports!(corp, [double(visited_stops: [city])])
+      expect(labor.revenue).to eq(0)
+      expect(game.card_bonus(corp, city)).to eq(20)
+      expect(game.card_bonus(game.corporations.last, city)).to eq(10)
+      revolt
+      expect(labor).to be_closed
+      expect(game.card_bonus(corp, city)).to eq(10)
+    end
+  end
+
+  it 'can show the last run of a rusted train through Paradise City without Labor Transports' do
+    g = described_class.new(%w[A B C], seed: 105_100)
+    city = g.hex_by_id('D9').tile.cities.first
+    city.hex.assign!('PC')
+    train = g.depot.upcoming.first
+    g.rust(train)
+
+    expect(g.company_by_id('LT')).to be_nil
+    expect(g.card_bonus(g.train_owner(train), city)).to eq(10)
+  end
+
+  context 'with two players' do
+    let(:players) { %w[A B] }
+    let(:seed) { 5887 }
+
+    it 'prices the last route in a stock round with Labor Transports assigned but unused' do
+      start
+      city = station('D5')
+      place(city, :normal)
+      give('LT', corp)
+      game.place_paradise!(give('PC'), city.hex)
+      train = game.depot.upcoming.first
+      game.buy_train(corp, train, :free)
+      route = route_for(train, city, game.edge_stops.fetch('outpost-C'))
+
+      game.instance_variable_set(:@round, game.stock_round)
+      expect(game.stop_revenues(route, route.visited_stops)).to match_array([50, 10])
+    end
+
   end
 end

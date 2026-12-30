@@ -351,6 +351,35 @@ describe Engine::Game::G22Mars::Game do
   context 'with four players' do
     let(:game) { described_class.new(%w[A B C D], seed: 1) }
 
+    it 'rusts a hyperdrive 5 and lets its former owner buy a renovated 4 with the exact CEO shortfall' do
+      five = game.depot.upcoming.find { |train| train.name == '5' }
+      game.buy_train(other, five, :free)
+      drive = game.company_by_id('PH')
+      game.attach_hyperdrive!(drive, five)
+      last_eight = game.depot.upcoming.reverse.find { |train| train.name == '8' }
+      game.depot.upcoming.take_while { |train| train != last_eight }.each { |train| game.depot.forget_train(train) }
+      game.phase.next! until game.phase.name == '7'
+      other.ipo_shares.each { |share| share.transfer(game.share_pool) }
+      train_round
+      corporation.set_cash(last_eight.price, game.bank)
+      other.set_cash(100, game.bank)
+      other_ceo.set_cash(220, game.bank)
+
+      buy(last_eight)
+      expect(five.rusted).to be(true)
+      expect(drive).to be_closed
+      expect(game.current_entity).to be(other)
+      expect(game.must_buy_train?(other)).to be(true)
+      expect(game.can_go_bankrupt?(other_ceo, other)).to be(false)
+
+      renovated = game.depot.min_depot_train
+      expect(renovated.name).to eq('4R')
+      game.round.process_action(Engine::Action::BuyTrain.new(other, train: renovated, price: 320))
+      expect(other.runnable_trains).to eq([renovated])
+      expect(game.hyperdrive?(renovated)).to be(false)
+      expect([other.cash, other_ceo.cash]).to eq([0, 0])
+    end
+
     it 'replaces exactly one train at the limit and rusts the same type at other corporations' do
       three, other_three = game.depot.upcoming.select { |train| train.name == '3' }.first(2)
       four, other_four = game.depot.upcoming.select { |train| train.name == '4' }.first(2)
