@@ -218,6 +218,15 @@ module Engine
           },
         }.freeze
 
+        REGIONS = [
+          %w[D7 D9 C8 C6 D5 E6 E8],
+          %w[D13 D15 C14 C12 D11 E12 E14],
+          %w[H7 H9 G8 G6 H5 I6 I8],
+          %w[H13 H15 G14 G12 H11 I12 I14],
+        ].freeze
+
+        MINES = { 'MAG' => 'D13', 'MAA' => 'H15' }.freeze
+
         LOCATION_NAMES = {
           'D13' => 'Mining Area Gamma',
           'H15' => 'Mining Area Alpha',
