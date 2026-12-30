@@ -210,6 +210,7 @@ module Engine
             G22Mars::Step::Track,
             G22Mars::Step::Route,
             G22Mars::Step::Dividend,
+            G22Mars::Step::Token,
           ], round_num: round_num)
         end
 
@@ -377,7 +378,7 @@ module Engine
         end
 
         def stop_revenues(route, stops)
-          values = stops.map { |stop| stop.route_revenue(@phase, route.train) }
+          values = stops.map { |stop| stop_revenue(route, stop) }
           return values if values.size < 2
 
           case route.train.name
@@ -388,6 +389,18 @@ module Engine
             values[-1] *= 2
           end
           values
+        end
+
+        def stop_revenue(route, stop)
+          value = stop.route_revenue(@phase, route.train)
+          if stop.city?
+            stop.tokens.compact.each do |token|
+              next if token.type == :robot
+
+              value += token.type == :convict ? 20 : 10
+            end
+          end
+          value
         end
 
         def map_layer

@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" font-family="Arial, sans-serif" font-weight="700" text-anchor="middle">
+  <style>
+    .tokens > use, .tokens > text { display: none }
+    .tokens > use:target, .tokens > use[id$="-map"]:target ~ text { display: inline }
+  </style>
+  <defs>
+    <circle id="disc" cx="12" cy="12" r="12" fill="currentColor" stroke="none"/>
+    <path id="pick" d="M1 3.2Q6.3.15 10.9 4.1L12.2 2.8 13.8 4.4 12.45 5.75Q16.1 10.3 13.5 15 13.1 10.8 10.15 7.75L3.4 14.8Q2.7 15.55 1.65 14.5 .55 13.4 1.35 12.65L8.4 5.9Q5.25 3.25 1 3.2Z"/>
+    <g id="camera">
+      <path d="M.6 5.3Q.6 3.8 2.1 3.8H4.4L5.65 1.9H10.35L11.6 3.8H13.9Q15.4 3.8 15.4 5.3V12.55Q15.4 14 13.9 14H2.1Q.6 14 .6 12.55Z"/>
+      <circle cx="8" cy="8.7" r="3.85" fill="currentColor"/>
+      <circle cx="8" cy="8.7" r="2.35"/>
+    </g>
+    <g id="cuffs" transform="rotate(-32 8 8)">
+      <path d="M5.2 7.1H10.8V8.9H5.2Z"/>
+      <rect x="4.3" y="5.6" width="2.9" height="4.8" rx=".65"/>
+      <rect x="8.8" y="5.6" width="2.9" height="4.8" rx=".65"/>
+      <circle cx="2.9" cy="8" r="3.95"/>
+      <circle cx="13.1" cy="8" r="3.95"/>
+      <circle cx="2.9" cy="8" r="2" fill="currentColor"/>
+      <circle cx="13.1" cy="8" r="2" fill="currentColor"/>
+    </g>
+    <g id="miner"><use href="#disc"/><use href="#pick" transform="translate(3 3) scale(1.125)"/></g>
+    <g id="tourist"><use href="#disc"/><use href="#camera" transform="translate(3.6 3.6) scale(1.05)"/></g>
+    <g id="convict"><use href="#disc"/><use href="#cuffs" transform="translate(4 4)"/></g>
+    <g id="miner-map"><use href="#disc"/><use href="#pick" transform="translate(6.4 11.2) scale(.7)"/></g>
+    <g id="tourist-map"><use href="#disc"/><use href="#camera" transform="translate(6.4 11.2) scale(.7)"/></g>
+    <g id="convict-map"><use href="#disc"/><use href="#cuffs" transform="translate(6.4 11.2) scale(.7)"/></g>
+    <g id="M"><use href="#disc"/><text x="12" y="17.5" font-size="16">M</text></g>
+    <g id="T"><use href="#disc"/><text x="12" y="17.5" font-size="16">T</text></g>
+    <g id="C"><use href="#disc"/><text x="12" y="17.5" font-size="16">C</text></g>
+    <g id="M-map"><use href="#disc"/><text x="12" y="21" font-size="12">M</text></g>
+    <g id="T-map"><use href="#disc"/><text x="12" y="21" font-size="12">T</text></g>
+    <g id="C-map"><use href="#disc"/><text x="12" y="21" font-size="12">C</text></g>
+  </defs>
+  <g class="tokens" color="#6B006D" fill="white">
+    <use id="IG-miner" href="#miner"/>
+    <use id="IG-tourist" href="#tourist"/>
+    <use id="IG-convict" href="#convict"/>
+    <use id="IG-M" href="#M"/>
+    <use id="IG-T" href="#T"/>
+    <use id="IG-C" href="#C"/>
+    <use id="IG-miner-map" href="#miner-map"/>
+    <use id="IG-tourist-map" href="#tourist-map"/>
+    <use id="IG-convict-map" href="#convict-map"/>
+    <use id="IG-M-map" href="#M-map"/>
+    <use id="IG-T-map" href="#T-map"/>
+    <use id="IG-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75">IG</text>
+  </g>
+  <g class="tokens" color="#18C0FF" fill="black">
+    <use id="MS-miner" href="#miner"/>
+    <use id="MS-tourist" href="#tourist"/>
+    <use id="MS-convict" href="#convict"/>
+    <use id="MS-M" href="#M"/>
+    <use id="MS-T" href="#T"/>
+    <use id="MS-C" href="#C"/>
+    <use id="MS-miner-map" href="#miner-map"/>
+    <use id="MS-tourist-map" href="#tourist-map"/>
+    <use id="MS-convict-map" href="#convict-map"/>
+    <use id="MS-M-map" href="#M-map"/>
+    <use id="MS-T-map" href="#T-map"/>
+    <use id="MS-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75">MS</text>
+  </g>
+  <g class="tokens" color="#A4ABB2" fill="black">
+    <use id="NWC-miner" href="#miner"/>
+    <use id="NWC-tourist" href="#tourist"/>
+    <use id="NWC-convict" href="#convict"/>
+    <use id="NWC-M" href="#M"/>
+    <use id="NWC-T" href="#T"/>
+    <use id="NWC-C" href="#C"/>
+    <use id="NWC-miner-map" href="#miner-map"/>
+    <use id="NWC-tourist-map" href="#tourist-map"/>
+    <use id="NWC-convict-map" href="#convict-map"/>
+    <use id="NWC-M-map" href="#M-map"/>
+    <use id="NWC-T-map" href="#T-map"/>
+    <use id="NWC-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75" textLength="17.4" lengthAdjust="spacingAndGlyphs">NWC</text>
+  </g>
+  <g class="tokens" color="#BF5206" fill="black">
+    <use id="PL-miner" href="#miner"/>
+    <use id="PL-tourist" href="#tourist"/>
+    <use id="PL-convict" href="#convict"/>
+    <use id="PL-M" href="#M"/>
+    <use id="PL-T" href="#T"/>
+    <use id="PL-C" href="#C"/>
+    <use id="PL-miner-map" href="#miner-map"/>
+    <use id="PL-tourist-map" href="#tourist-map"/>
+    <use id="PL-convict-map" href="#convict-map"/>
+    <use id="PL-M-map" href="#M-map"/>
+    <use id="PL-T-map" href="#T-map"/>
+    <use id="PL-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75">PL</text>
+  </g>
+  <g class="tokens" color="#FFFF0B" fill="black">
+    <use id="REX-miner" href="#miner"/>
+    <use id="REX-tourist" href="#tourist"/>
+    <use id="REX-convict" href="#convict"/>
+    <use id="REX-M" href="#M"/>
+    <use id="REX-T" href="#T"/>
+    <use id="REX-C" href="#C"/>
+    <use id="REX-miner-map" href="#miner-map"/>
+    <use id="REX-tourist-map" href="#tourist-map"/>
+    <use id="REX-convict-map" href="#convict-map"/>
+    <use id="REX-M-map" href="#M-map"/>
+    <use id="REX-T-map" href="#T-map"/>
+    <use id="REX-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75" textLength="17.4" lengthAdjust="spacingAndGlyphs">REX</text>
+  </g>
+  <g class="tokens" color="#0B5453" fill="white">
+    <use id="SMC-miner" href="#miner"/>
+    <use id="SMC-tourist" href="#tourist"/>
+    <use id="SMC-convict" href="#convict"/>
+    <use id="SMC-M" href="#M"/>
+    <use id="SMC-T" href="#T"/>
+    <use id="SMC-C" href="#C"/>
+    <use id="SMC-miner-map" href="#miner-map"/>
+    <use id="SMC-tourist-map" href="#tourist-map"/>
+    <use id="SMC-convict-map" href="#convict-map"/>
+    <use id="SMC-M-map" href="#M-map"/>
+    <use id="SMC-T-map" href="#T-map"/>
+    <use id="SMC-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75" textLength="17.4" lengthAdjust="spacingAndGlyphs">SMC</text>
+  </g>
+  <g class="tokens" color="black" fill="white">
+    <use id="SRC-miner" href="#miner"/>
+    <use id="SRC-tourist" href="#tourist"/>
+    <use id="SRC-convict" href="#convict"/>
+    <use id="SRC-M" href="#M"/>
+    <use id="SRC-T" href="#T"/>
+    <use id="SRC-C" href="#C"/>
+    <use id="SRC-miner-map" href="#miner-map"/>
+    <use id="SRC-tourist-map" href="#tourist-map"/>
+    <use id="SRC-convict-map" href="#convict-map"/>
+    <use id="SRC-M-map" href="#M-map"/>
+    <use id="SRC-T-map" href="#T-map"/>
+    <use id="SRC-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75" textLength="17.4" lengthAdjust="spacingAndGlyphs">SRC</text>
+  </g>
+  <g class="tokens" color="#FB0007" fill="white">
+    <use id="TRE-miner" href="#miner"/>
+    <use id="TRE-tourist" href="#tourist"/>
+    <use id="TRE-convict" href="#convict"/>
+    <use id="TRE-M" href="#M"/>
+    <use id="TRE-T" href="#T"/>
+    <use id="TRE-C" href="#C"/>
+    <use id="TRE-miner-map" href="#miner-map"/>
+    <use id="TRE-tourist-map" href="#tourist-map"/>
+    <use id="TRE-convict-map" href="#convict-map"/>
+    <use id="TRE-M-map" href="#M-map"/>
+    <use id="TRE-T-map" href="#T-map"/>
+    <use id="TRE-C-map" href="#C-map"/>
+    <text x="12" y="10.85" font-size="8.75" textLength="17.4" lengthAdjust="spacingAndGlyphs">TRE</text>
+  </g>
+</svg>
