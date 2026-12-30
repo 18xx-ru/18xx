@@ -104,8 +104,8 @@ module View
           )
         end
 
-        @hexes << h(layer, game: map_game, routes: @show_starting_map ? [] : routes, start_pos: @start_pos) if layer
-        children = [render_map(routes)]
+        overlay = h(layer, game: map_game, routes: @show_starting_map ? [] : routes, start_pos: @start_pos) if layer
+        children = [render_map(routes, overlay)]
 
         if current_entity && @tile_selector
           left = (@tile_selector.x + map_x) * @scale
@@ -214,8 +214,10 @@ module View
         end
       end
 
-      def render_map(routes)
+      def render_map(routes, overlay)
         width, height = map_size
+        overlay_id = overlay ? 'map-layer' : 'map-sea-routes'
+        overlay ||= h(SeaCrossings, routes: routes, start_pos: @start_pos)
 
         props = {
           attrs: {
@@ -228,8 +230,8 @@ module View
         h(:svg, props, [
           h(:g, { attrs: { transform: "scale(#{@scale})" } }, [
             h(:g, { attrs: { id: 'map-hexes', transform: "translate(#{map_x} #{map_y})" } }, @faded_hexes + @hexes),
-            h(:g, { attrs: { id: 'map-sea-routes', transform: "translate(#{map_x} #{map_y})" } },
-              [h(SeaCrossings, routes: routes, start_pos: @start_pos)]),
+            h(:g, { attrs: { id: overlay_id, transform: "translate(#{map_x} #{map_y})" } },
+              [overlay]),
             h(Axis,
               cols: @cols,
               rows: @rows,
