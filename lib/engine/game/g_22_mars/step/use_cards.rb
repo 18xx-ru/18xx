@@ -12,7 +12,7 @@ module Engine
 
             chooser = @round.steps.find { |s| s.is_a?(SpecialChoose) }
             cards = entity.companies + entity.owner.companies
-            return [] unless cards.any? { |card| !chooser.choices_ability(card).empty? }
+            return [] unless cards.any? { |card| card.id == 'AAP' || !chooser.choices_ability(card).empty? }
 
             ['pass']
           end

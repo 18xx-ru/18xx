@@ -114,6 +114,46 @@ describe Engine::Game::G22Mars::Game do
     expect(other).to be_closed
   end
 
+  it 'allows the park as the last action even when the corporation has no other card choices' do
+    start
+    (corp.companies + player.companies).each(&:close!)
+    park = give('AAP', corp)
+    game.place_home_token(corp)
+    game.hex_by_id(corp.coordinates).lay(game.tile_by_id('M3-0'))
+    steps = Engine::Game::G22Mars::Step
+    operate(steps::AmusementPark)
+    game.round.process_action(Engine::Action::Pass.new(corp))
+
+    expect(game.round.active_step).to be_a(steps::UseCards)
+    hex = game.hex_by_id('D7')
+    tile = game.tiles.find { |t| t.name == 'AAP' }
+    game.round.process_action(Engine::Action::LayTile.new(park, tile: tile, hex: hex, rotation: 0))
+    expect(park).to be_closed
+    expect(game.round).to be_finished
+  end
+
+  it 'allows an assigned Android Amusement Park to replace a yellow outpost tile' do
+    start
+    park = give('AAP', corp)
+    game.place_home_token(corp)
+    game.hex_by_id(corp.coordinates).lay(game.tile_by_id('M3-0'))
+    game.instance_variable_set(:@round, game.operating_round(1))
+    game.round.setup
+    step = game.round.steps.find { |s| s.is_a?(Engine::Game::G22Mars::Step::AmusementPark) }
+    hex = game.hex_by_id('D7')
+    hex.lay(game.tile_by_id('4-0'))
+    tile = game.tiles.find { |t| t.name == 'AAP' }
+    rotation = step.legal_tile_rotations(park, hex, tile).first
+
+    expect(step.actions(park)).to include('lay_tile')
+    expect(step.available_hex(park, hex)).not_to be_nil
+    expect(hex.tile.name).to eq('4')
+    game.round.process_action(Engine::Action::LayTile.new(park, tile: tile, hex: hex, rotation: rotation))
+
+    expect(hex.tile).to eq(tile)
+    expect(park).to be_closed
+  end
+
   context 'with Government Decision' do
     let(:seed) { 17_754 }
 
@@ -279,6 +319,61 @@ describe Engine::Game::G22Mars::Game do
       revolt
       expect(labor).to be_closed
       expect(game.card_bonus(corp, city)).to eq(10)
+    end
+  end
+
+  context 'with three players and five compatible permits' do
+    let(:players) { %w[A B C] }
+    let(:seed) { 1_081_901 }
+
+    it 'extends a train through the park and earns Labor Transports on all three improved stops' do
+      start
+      factory_tile, paradise_tile = game.tiles.select { |tile| tile.name == 'M3' }.first(2)
+      game.hex_by_id('D5').lay(factory_tile)
+      game.hex_by_id('D9').lay(paradise_tile)
+      factory_city = factory_tile.cities.first
+      paradise_city = paradise_tile.cities.first
+      place(factory_city, :convict, game.corporations.last)
+      place(paradise_city, :normal)
+      factory, park, paradise, labor, drive = %w[RF AAP PC LT PH].map { |id| give(id) }
+      train = game.depot.upcoming.first
+      game.buy_train(corp, train, :free)
+      steps = Engine::Game::G22Mars::Step
+      operate(steps::AmusementPark, steps::Track, steps::Route, steps::Dividend)
+
+      use(factory, "#{factory_city.id} under")
+      use(paradise, 'D9')
+      use(park, "assign #{corp.id}")
+      game.round.process_action(Engine::Action::Pass.new(corp))
+      hex = game.hex_by_id('D7')
+      tile = game.tiles.find { |t| t.name == 'AAP' }
+      park_step = game.round.steps.grep(steps::AmusementPark).first
+      rotation = park_step.legal_tile_rotations(park, hex, tile).find do |candidate|
+        tile.rotate!(candidate)
+        [0, 3].all? { |edge| tile.exits.include?(edge) }
+      end
+      game.round.process_action(Engine::Action::LayTile.new(park, tile: tile, hex: hex, rotation: rotation))
+      stops = [factory_city, tile.towns.first, paradise_city]
+      expect { route_for(train, *stops).revenue }.to raise_error(Engine::RouteTooLong)
+      use(drive, train.id)
+      use(labor, "assign #{corp.id}")
+
+      game.round.process_action(Engine::Action::Pass.new(corp))
+      use(labor, 'labor')
+      use(labor, 'labor')
+      unbonused_revenue = route_for(train, *stops).revenue
+      expect(labor).not_to be_activated
+      use(labor, 'labor')
+      route = route_for(train, *stops)
+      expect(route.visited_stops).to match_array(stops)
+      game.round.process_action(Engine::Action::RunRoutes.new(corp, routes: [route]))
+      expect(route.revenue).to eq(unbonused_revenue + 30)
+      expect(labor).to be_activated
+
+      revolt
+      expect(labor).to be_closed
+      expect(game.hyperdrive?(train)).to be(true)
+      expect(route_for(train, *stops).revenue).to eq(unbonused_revenue - 40)
     end
   end
 

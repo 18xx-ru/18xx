@@ -225,6 +225,46 @@ describe Engine::Game::G22Mars::Game do
     expect(track.potential_tiles(corporation, town).map(&:name)).not_to include('AAP')
   end
 
+  it 'uses the amusement park as a free extra lay in the yellow phase' do
+    start(corporation)
+    park = game.company_by_id('AAP')
+    game.assign_card!(park, corporation)
+    round = operate(step::AmusementPark, step::ColonySlots, step::Track)
+    home = game.hex_by_id(corporation.coordinates)
+    expect(round.step_for(park, 'lay_tile').available_hex(park, home)).to be_nil
+    town = game.hex_by_id('D7')
+    park_step = round.step_for(park, 'lay_tile')
+    expect(park_step.available_hex(park, town)).to be_nil
+    tile = game.tile_by_id('AAP-0')
+    action = Engine::Action::LayTile.new(park, tile: tile, hex: town, rotation: 0)
+    expect { round.process_action(action) }.to raise_error(Engine::GameError, /legally rotated/)
+
+    round.process_action(Engine::Action::LayTile.new(corporation, hex: home, tile: game.tile_by_id('M3-0'), rotation: 0))
+    expect(park_step.legal_tile_rotations(park, town, tile)).to contain_exactly(0, 2, 3, 4)
+    lay(park, town, 'AAP')
+    expect(park).to be_closed
+    expect(round.num_laid_track).to eq(1)
+  end
+
+  it 'requires a connection to the existing track before the park can replace a yellow outpost' do
+    start(corporation)
+    park = game.company_by_id('AAP')
+    game.assign_card!(park, corporation)
+    game.hex_by_id(corporation.coordinates).lay(game.tile_by_id('M3-0'))
+    town = game.hex_by_id('D7')
+    yellow = game.tile_by_id('3-0')
+    yellow.rotate!(2)
+    town.lay(yellow)
+    round = operate(step::AmusementPark, step::Track)
+
+    expect(game.graph.connected_hexes(corporation)[town]).to eq([0])
+    expect(round.step_for(park, 'lay_tile').available_hex(park, town)).to be_nil
+    action = Engine::Action::LayTile.new(park, tile: game.tile_by_id('AAP-0'), hex: town, rotation: 0)
+    expect { round.process_action(action) }.to raise_error(Engine::GameError, /legally rotated/)
+    expect(town.tile).to be(yellow)
+    expect(park).not_to be_closed
+  end
+
   it 'keeps mines unavailable without the permit and stops the permit income when a mine is first built' do
     miner = game.corporation_by_id('SMC')
     start(miner)

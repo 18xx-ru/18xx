@@ -202,7 +202,12 @@ module Engine
 
           return false if from.color != :white && from.cities.any? { |city| revolting?(city) }
 
-          return false if to.name == 'AAP'
+          if to.name == 'AAP'
+            return false unless selected_company&.id == 'AAP'
+
+            return from.towns.one? && %i[white yellow].include?(from.color) && from.paths_are_subset_of?(to.paths)
+          end
+          return false if from.name == 'AAP'
 
           super
         end
