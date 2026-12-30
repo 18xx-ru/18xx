@@ -23,6 +23,8 @@ module Engine
 
         BANKRUPTCY_ENDS_GAME_AFTER = :all_but_one
 
+        TRACK_RESTRICTION = :permissive
+
         BANK_CASH = :unlimited
         CURRENCY_FORMAT_STR = '%sc'
 
@@ -202,9 +204,10 @@ module Engine
 
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
+            G22Mars::Step::ColonySlots,
             G22Mars::Step::TradeShares,
             G22Mars::Step::BuyTrain,
-            Engine::Step::Track,
+            G22Mars::Step::Track,
             G22Mars::Step::Route,
             G22Mars::Step::Dividend,
           ], round_num: round_num)
