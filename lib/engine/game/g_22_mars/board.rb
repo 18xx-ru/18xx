@@ -4,6 +4,8 @@ module Engine
   module Game
     module G22Mars
       module Board
+        CLUSTER_DIRECTIONS = %w[S SSW SW W NW NNW N NNE NE E SE SSE].freeze
+
         attr_reader :edge_stops
 
         def setup_board
@@ -88,6 +90,77 @@ module Engine
             hex.tile.paths.each { |path| blocked[path] = true }
           end
           blocked
+        end
+
+        def black_tile?(tile)
+          tile.color == :black
+        end
+
+        def cluster_direction(city)
+          edge = city.tile.preferred_city_town_edges[city]
+          self.class::CLUSTER_DIRECTIONS[(edge * 2).to_i]
+        end
+
+        def colony_arrangements(tile)
+          military = black_tile?(tile)
+          positions = military ? %w[012 021 102 120 201 210] : %w[01 10]
+          slots = if military
+                    self.class::MILITARY_BASE_VALUES.map { |value| format_currency(value) }
+                  else
+                    tile.cities.map { |city| cluster_direction(city) }
+                  end
+          occupants = colony_slots(tile)
+          positions.each_with_object({}) do |position, arrangements|
+            labels = position.chars.filter_map.with_index do |idx, dest|
+              token, reservation, extras = occupants[idx.to_i]
+              ids = [token&.corporation&.id, reservation&.id]
+              ids.concat(extras.map { |extra| extra.corporation.id }) unless military
+              ids.compact!
+              "#{ids.join(' + ')} to #{slots[dest]}" unless ids.empty?
+            end
+            label = labels.join(', ')
+            arrangements[position] = label unless arrangements.value?(label)
+          end
+        end
+
+        def colony_slots(tile)
+          tile.cities.flat_map do |city|
+            city.tokens.map.with_index { |token, slot| [token, city.reservations[slot], city.extra_tokens.dup] }
+          end
+        end
+
+        def arrange_colonies!(tile, choice)
+          occupants = colony_slots(tile)
+          military = black_tile?(tile)
+          tile.cities.each do |city|
+            city.reservations.clear
+            city.extra_tokens.clear unless military
+          end
+          choice.chars.each_with_index do |idx, dest|
+            token, reservation, extras = occupants[idx.to_i]
+            city = military ? tile.cities.first : tile.cities[dest]
+            slot = military ? dest : 0
+            city.tokens[slot] = token
+            token&.place(city)
+            city.reservations[slot] = reservation if reservation
+            extras.each { |extra| city.exchange_token(extra, extra_slot: true) } unless military
+          end
+          @graph.clear_graph_for_all
+        end
+
+        def reaches_track?(entity, hex)
+          hex.tile.cities.any? { |city| city.tokened_by?(entity) } ||
+            hex.tile.paths.any? { |path| @graph.connected_paths(entity)[path] }
+        end
+
+        def upgrades_to?(from, to, special = false, selected_company: nil)
+          return false if from.preprinted && from.color != :white
+          return false if black_tile?(from)
+          return false if black_tile?(to)
+
+          return false if to.name == 'AAP'
+
+          super
         end
       end
     end

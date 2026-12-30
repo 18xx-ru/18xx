@@ -4,6 +4,55 @@ require 'spec_helper'
 
 describe Engine::Game::G22Mars::Game do
   let(:game) { described_class.new(%w[A B C D], seed: 105_100) }
+  let(:step) { Engine::Game::G22Mars::Step }
+  let(:corporation) { game.corporation_by_id('TRE') }
+
+  def start(corp)
+    game.par_corporation(corp, game.stock_market.par_prices.first)
+    game.share_pool.buy_shares(game.players.first, corp.presidents_share)
+    game.place_home_token(corp)
+  end
+
+  def operate(*steps, entity: nil)
+    round = Engine::Round::Operating.new(game, steps)
+    round.entities = [entity] if entity
+    game.instance_variable_set(:@round, round)
+    game.graph.clear_graph_for_all
+    round.setup
+    round
+  end
+
+  def lay(entity, hex, name)
+    track = game.round.step_for(entity, 'lay_tile')
+    tile = track.upgradeable_tiles(entity, hex).find { |option| option.name == name }
+    expect(tile).not_to be_nil
+    game.round.process_action(Engine::Action::LayTile.new(entity, tile: tile, hex: hex, rotation: tile.rotation))
+    tile
+  end
+
+  def place(city, corp, type)
+    corp.find_token_by_type(type).tap { |token| city.place_token(corp, token, free: true, check_tokenable: false) }
+  end
+
+  def add_track(hex, exits)
+    tile = Engine::Tile.from_code('station', :yellow, "city=revenue:10;#{exits.map { |e| "path=a:#{e},b:_0" }.join(';')}")
+    hex.lay(tile)
+    tile.cities.first
+  end
+
+  def route_through(*stops)
+    train = game.trains.find { |t| t.name == '3' }
+    train.owner = corporation
+    route = Engine::Route.new(game, game.phase, train)
+    route.routes = [route]
+    stops.each { |stop| route.touch_node(stop) }
+    route
+  end
+
+  def revolt
+    game.instance_variable_set(:@revolt_happened, true)
+    game.revolt_colonies!
+  end
 
   it 'provides the printed tile supply, including the park and military base' do
     expect(game.tiles.map(&:color).tally).to eq(yellow: 25, green: 28, brown: 18, gray: 7, black: 1)
@@ -54,5 +103,91 @@ describe Engine::Game::G22Mars::Game do
     end
     first.mining_areas.each_value { |id| expect(first.hex_by_id(id).location_name).to start_with('Mining Area') }
     expect(first.edge_stops.transform_values(&:signature)).to eq(game.edge_stops.transform_values(&:signature))
+  end
+
+  %w[CC6 CC9].product(%w[CC14 CC15]).each do |green, brown|
+    it "keeps both clusters connected through #{green}, #{brown} and CC17" do
+      company = game.corporation_by_id('SRC')
+      start(company)
+      hex = game.hex_by_id(company.coordinates)
+      hex.lay(game.tiles.find { |tile| tile.name == green })
+      4.times { game.phase.next! }
+
+      [brown, 'CC17'].each do |name|
+        exits = company.tokens.first.city.exits
+        operate(step::Track)
+        tile = lay(company, hex, name)
+
+        expect(company.tokens.first.city.exits).to include(*exits)
+        expect(tile.paths.all?(&:city)).to be(true)
+        expect(tile.cities.map { |city| city.exits.size }.sort).to eq([2, name == brown ? 3 : 4])
+      end
+    end
+  end
+
+  it 'requires laying on an unbuilt home and lets the first C-C builder move both home markers' do
+    company = game.corporation_by_id('SRC')
+    reservation = game.corporation_by_id('REX')
+    start(company)
+    hex = game.hex_by_id(company.coordinates)
+    round = operate(step::ColonySlots, step::Track)
+
+    expect(round.active_step.available_hex(company, game.hex_by_id('H5'))).to be_nil
+    lay(company, hex, 'CC1')
+    expect(round.active_step.choices).to include('01', '10')
+    expect { round.process_action(Engine::Action::Choose.new(company, choice: '00')) }.to raise_error(Engine::GameError)
+    round.process_action(Engine::Action::Choose.new(company, choice: '10'))
+    original_exits = company.placed_tokens.first.city.exits
+    expect(hex.tile.cities.first).to be_reserved_by(reservation)
+    expect(hex.tile.cities.last).to be_tokened_by(company)
+
+    game.phase.next!
+    operate(step::ColonySlots, step::Track)
+    green_tile = game.round.active_step.upgradeable_tiles(company, hex).find { |tile| tile.color == :green }
+    lay(company, hex, green_tile.name)
+    expect(company.placed_tokens.first.city.exits).to include(*original_exits)
+    start(reservation)
+    expect(reservation.placed_tokens.first.city).not_to eq(company.placed_tokens.first.city)
+  end
+
+  it 'offers Infrastructure Push one color early and spends the permit as the normal track action' do
+    start(corporation)
+    hex = game.hex_by_id(corporation.coordinates)
+    operate(step::ColonySlots, step::Track)
+    yellow = lay(corporation, hex, 'M3')
+    round = operate(step::ColonySlots, step::Track)
+    expect(round.active_step.upgradeable_tiles(corporation, hex)).to be_empty
+
+    permit = game.company_by_id('IP')
+    game.assign_card!(permit, corporation)
+    lay(corporation, hex, 'M6')
+    expect(permit).to be_closed
+    expect(round.num_laid_track).to eq(1)
+    expect(game.tiles).to include(yellow)
+    expect(hex.tile.cities.first).to be_tokened_by(corporation)
+  end
+
+  it 'keeps the amusement park out of normal upgrades even when green tiles are available' do
+    start(corporation)
+    game.phase.next! until game.phase.tiles.include?(:green)
+    track = operate(step::Track).active_step
+    town = game.hex_by_id('D7')
+    expect(track.potential_tiles(corporation, town).map(&:name)).not_to include('AAP')
+  end
+
+  it 'keeps mines unavailable without the permit and stops the permit income when a mine is first built' do
+    miner = game.corporation_by_id('SMC')
+    start(miner)
+    home = game.hex_by_id(miner.coordinates)
+    mine = game.hex_by_id(game.mining_areas.fetch('MAG'))
+    add_track(home, [home.neighbor_direction(mine)])
+    round = operate(step::Track)
+
+    expect(round.active_step.available_hex(miner, mine)).to be_nil
+    permit = game.company_by_id('MAG')
+    game.assign_card!(permit, miner)
+    expect(round.active_step.available_hex(miner, mine)).not_to be_nil
+    lay(miner, mine, '7')
+    expect(permit.revenue).to eq(0)
   end
 end
