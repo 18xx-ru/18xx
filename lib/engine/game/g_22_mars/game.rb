@@ -200,6 +200,7 @@ module Engine
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
             G22Mars::Step::ColonySlots,
+            G22Mars::Step::AmusementPark,
             G22Mars::Step::SpecialChoose,
             G22Mars::Step::Revolt,
             G22Mars::Step::TradeShares,
