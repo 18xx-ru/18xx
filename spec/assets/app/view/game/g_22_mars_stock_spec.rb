@@ -34,4 +34,22 @@ describe '22Mars share trading' do
     end
   end
 
+  it 'identifies each share source and transfers the price to the selected charter' do
+    buyer, seller = game.corporations
+    [buyer, seller].zip(game.players).each_with_index do |(corp, player), i|
+      game.par_corporation(corp, game.stock_market.par_prices[i])
+      game.share_pool.buy_shares(player, corp.presidents_share)
+      game.take_charter_card!(corp)
+    end
+    seller.ipo_shares.first.transfer(game.share_pool)
+    round = Engine::Round::Operating.new(game, [Engine::Game::G22Mars::Step::TradeShares])
+    game.instance_variable_set(:@round, round)
+    round.setup
+    render(View::Game::IssueShares.new(nil, game: game))
+    labels = nodes.map { |_, props, children| children || props }
+    expect(labels).to include('Redeem', 'Sell', "1 #{seller.name} from Market (80c)")
+    button = nodes.find { |node| node.last == "1 #{seller.name} from Treasury (80c)" }
+    expect { button[1][:on][:click].call }.to change(seller, :cash).by(80)
+    expect(buyer.percent_of(seller)).to eq(20)
+  end
 end

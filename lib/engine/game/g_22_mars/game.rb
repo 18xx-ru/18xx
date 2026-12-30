@@ -28,7 +28,7 @@ module Engine
 
         STARTING_CASH = { 2 => 350, 3 => 260, 4 => 225 }.freeze
 
-        CERT_LIMIT = { 2 => 15, 3 => 12, 4 => 9, 5 => 7 }.freeze
+        CERT_LIMIT = 40
 
         PLAYER_VALUE_INCLUDES_COMPANIES = false
 
@@ -37,7 +37,6 @@ module Engine
         STOCKMARKET_COLORS = {
           par: :gray,
           multiple_buy: :red,
-          close: :black,
           endgame: :green,
         }.freeze
 
@@ -53,7 +52,6 @@ module Engine
 
         SELL_AFTER = :any_time
         SELL_BUY_ORDER = :sell_buy
-        SELL_MOVEMENT = :down_share
         HOME_TOKEN_TIMING = :float
 
         CLOSED_CORP_RESERVATIONS_REMOVED = false
@@ -72,10 +70,9 @@ module Engine
           %w[70 80p 90 100 110 120 130 145 160 175 195 215],
           %w[60 70p 80 90 100 110 120 130 145 160 175],
           %w[50 60p 70 80 90 100 110 120 130 145],
-          %w[45 50p 55 65 75 85 95 105],
+          %w[45 50 55 65 75 85 95 105],
           %w[40 45 50 55 65 75],
           %w[35b 40b 45b 50b],
-          %w[0c],
         ].freeze
 
         PHASES = [
@@ -201,6 +198,12 @@ module Engine
 
         def init_round
           G22Mars::Round::PermitPurchase.new(self, [G22Mars::Step::SelectOrDiscard])
+        end
+
+        def operating_round(round_num)
+          Engine::Round::Operating.new(self, [
+            G22Mars::Step::TradeShares,
+          ], round_num: round_num)
         end
 
         def new_operating_round(round_num = 1)
