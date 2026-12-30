@@ -46,8 +46,6 @@ module Engine
 
         CLOSED_CORP_TOKENS_REMOVED = false
 
-        MUST_BUY_TRAIN = :always
-
         CAPITALIZATION = :incremental
 
         SELL_AFTER = :any_time
@@ -81,7 +79,6 @@ module Engine
             train_limit: 3,
             tiles: [:yellow],
             operating_rounds: 2,
-            status: [],
           },
           {
             name: '3',
@@ -89,7 +86,6 @@ module Engine
             train_limit: 3,
             tiles: %i[yellow green],
             operating_rounds: 2,
-            status: [],
           },
           {
             name: '4',
@@ -97,7 +93,6 @@ module Engine
             train_limit: 3,
             tiles: %i[yellow green],
             operating_rounds: 2,
-            status: [],
           },
           {
             name: '5',
@@ -105,23 +100,20 @@ module Engine
             train_limit: 3,
             tiles: %i[yellow green brown],
             operating_rounds: 2,
-            status: [],
           },
           {
             name: '7',
-            on: '7*',
+            on: '7',
             train_limit: 3,
             tiles: %i[yellow green brown gray],
             operating_rounds: 2,
-            status: [],
           },
           {
             name: '8',
-            on: '8*',
+            on: '8',
             train_limit: 3,
             tiles: %i[yellow green brown gray black],
             operating_rounds: 2,
-            status: [],
           },
         ].freeze
 
@@ -129,43 +121,48 @@ module Engine
           {
             name: '2',
             distance: 2,
-            price: 100,
+            price: 110,
             rusts_on: '4',
             num: 6,
           },
           {
             name: '3',
             distance: 3,
-            price: 170,
+            price: 180,
             rusts_on: '5',
             num: 4,
           },
           {
             name: '4',
             distance: 4,
-            price: 250,
-            rusts_on: '7*',
+            price: 280,
+            rusts_on: '7',
             num: 3,
           },
           {
             name: '5',
             distance: 5,
-            price: 340,
-            rusts_on: '8*',
+            price: 400,
+            rusts_on: '8',
             num: 3,
           },
           {
-            name: '7*',
+            name: '7',
             distance: 6,
-            price: 440,
+            price: 520,
             num: 4,
           },
           {
-            name: '8*',
+            name: '8',
             distance: 6,
-            price: 560,
-            num: 6,
-            discount: { '5' => 160 },
+            price: 660,
+            num: 5,
+          },
+          {
+            name: '4R',
+            distance: 4,
+            price: 320,
+            num: 3,
           },
         ].freeze
 
@@ -188,6 +185,12 @@ module Engine
           @players.size == 2 || (@players.size == 3 && @optional_rules.intersect?(%i[three_regions olympus_mons]))
         end
 
+        def num_trains(train)
+          return super - 1 if reduced? && %w[2 7 8].include?(train[:name])
+
+          super
+        end
+
         def initialize_seed(seed)
           super(seed.to_s.empty? ? nil : seed.to_i)
         end
@@ -203,6 +206,10 @@ module Engine
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
             G22Mars::Step::TradeShares,
+            G22Mars::Step::BuyTrain,
+            Engine::Step::Track,
+            G22Mars::Step::Route,
+            G22Mars::Step::Dividend,
           ], round_num: round_num)
         end
 
@@ -258,6 +265,32 @@ module Engine
           @companies.each do |company|
             company.close! unless abilities(company, :close, on_phase: 'never')
           end
+        end
+
+        def must_buy_train?(entity)
+          return false unless entity.runnable_trains.empty?
+          return true unless @depot.empty?
+
+          # With no depot train left, another CEO may refuse to sell (§9.2).
+          entity.cash.positive? && @depot.other_trains(entity).any? { |t| !t.operated && t.owner.owner == entity.owner }
+        end
+
+        def revenue_for(route, stops)
+          stop_revenues(route, stops).sum
+        end
+
+        def stop_revenues(route, stops)
+          values = stops.map { |stop| stop.route_revenue(@phase, route.train) }
+          return values if values.size < 2
+
+          case route.train.name
+          when '7'
+            values[values.first >= values.last ? 0 : -1] *= 2
+          when '8'
+            values[0] *= 2
+            values[-1] *= 2
+          end
+          values
         end
 
         def ipo_name(_entity = nil)
