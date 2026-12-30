@@ -40,7 +40,7 @@ describe Engine::Game::G22Mars::Game do
     expect(zero.board_coordinates).to eq(described_class.new(players, seed: 0).board_coordinates)
   end
 
-  it 'rotates and shuffles seeded regions with reservations and mines intact' do
+  it 'rotates and shuffles seeded regions with reservations, mines and frame exits intact' do
     first = described_class.new(%w[A B C D], seed: 2)
     same = described_class.new(%w[A B C D], seed: 2)
     other = described_class.new(%w[A B C D], seed: 3)
@@ -53,5 +53,6 @@ describe Engine::Game::G22Mars::Game do
       expect(first.hex_by_id(corp.coordinates).tile.cities[corp.city || 0]).to be_reserved_by(corp)
     end
     first.mining_areas.each_value { |id| expect(first.hex_by_id(id).location_name).to start_with('Mining Area') }
+    expect(first.edge_stops.transform_values(&:signature)).to eq(game.edge_stops.transform_values(&:signature))
   end
 end

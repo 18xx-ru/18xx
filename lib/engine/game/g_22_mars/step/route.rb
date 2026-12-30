@@ -8,7 +8,7 @@ module Engine
       module Step
         class Route < Engine::Step::Route
           def help
-            'Run the highest revenue routes that shareholders can demonstrate.'
+            'Run the highest revenue routes that shareholders can demonstrate. Click a numbered or lettered outpost to use it.'
           end
 
           def process_run_routes(action)
