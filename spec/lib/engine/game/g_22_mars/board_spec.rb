@@ -105,6 +105,19 @@ describe Engine::Game::G22Mars::Game do
     expect(first.edge_stops.transform_values(&:signature)).to eq(game.edge_stops.transform_values(&:signature))
   end
 
+  it 'does not reveal the parity of the revolt round through region rotations' do
+    regions = described_class::REGIONS
+    draws = Hash.new { |hash, parity| hash[parity] = [] }
+    32.times do |seed|
+      seeded = described_class.new(%w[A B C D], seed: seed)
+      positions = seeded.board_coordinates
+      first = regions.find { |region| positions[region.first] == regions.first.first }
+      rotation = regions.first.drop(1).index(positions[first[1]])
+      draws[rotation.even?] << seeded.instance_variable_get(:@revolt_round)
+    end
+    [true, false].each { |parity| expect(draws[parity].uniq.sort).to eq([5, 6, 7, 8]) }
+  end
+
   %w[CC6 CC9].product(%w[CC14 CC15]).each do |green, brown|
     it "keeps both clusters connected through #{green}, #{brown} and CC17" do
       company = game.corporation_by_id('SRC')
@@ -150,6 +163,43 @@ describe Engine::Game::G22Mars::Game do
     expect(reservation.placed_tokens.first.city).not_to eq(company.placed_tokens.first.city)
   end
 
+  it 'allows a first yellow lay under a revolt token but prevents a later upgrade' do
+    start(corporation)
+    home = game.hex_by_id(corporation.coordinates)
+    home.lay(game.tiles.find { |tile| tile.name == 'M3' })
+    hex = game.hex_by_id('E6')
+    token = place(hex.tile.cities.first, corporation, :convict)
+    revolt
+    game.phase.next!
+    round = operate(step::ColonySlots, step::Track)
+
+    expect(round.active_step.available_hex(corporation, home)).to be_nil
+    lay(corporation, hex, 'CC1')
+    round.process_action(Engine::Action::Choose.new(corporation, choice: '10'))
+    expect(token.hex).to eq(hex)
+    expect(game.revolting?(token.city)).to be(true)
+    expect(token.city.blocks?(corporation)).to be(true)
+    expect((hex.tile.cities - [token.city]).first.blocks?(corporation)).to be(false)
+
+    track = operate(step::ColonySlots, step::Track).active_step
+    expect(track.upgradeable_tiles(corporation, hex)).to be_empty
+    expect(track.upgradeable_tiles(corporation, home)).not_to be_empty
+  end
+
+  it 'blocks through routes even when the first track is laid after the revolt' do
+    start(corporation)
+    hex = game.hex_by_id('C8')
+    token = place(hex.tile.cities.first, corporation, :convict)
+    revolt
+    round = operate(step::ColonySlots, step::Track)
+    tile = game.tiles.find { |t| t.name == 'M1' }
+    round.process_action(Engine::Action::LayTile.new(corporation, tile: tile, hex: hex, rotation: 1))
+
+    left, right = game.edge_stops.values_at('outpost-3', 'outpost-4')
+    expect(route_through(left, token.city).revenue).to eq(10)
+    expect { route_through(left, token.city, right).revenue }.to raise_error(Engine::GameError, /Route is not connected/)
+  end
+
   it 'offers Infrastructure Push one color early and spends the permit as the normal track action' do
     start(corporation)
     hex = game.hex_by_id(corporation.coordinates)
@@ -191,6 +241,34 @@ describe Engine::Game::G22Mars::Game do
     expect(permit.revenue).to eq(0)
   end
 
+  it 'allows only matching, connected colonies and handles revolt per C-C cluster' do
+    before_hex = game.hex_by_id('D5')
+    middle_hex = game.hex_by_id('D7')
+    home_hex = game.hex_by_id(corporation.coordinates)
+    start(corporation)
+    stop = add_track(before_hex, [before_hex.neighbor_direction(middle_hex)])
+    home = add_track(home_hex, [home_hex.neighbor_direction(middle_hex)])
+    middle_hex.lay(Engine::Tile.from_code('clusters', :green,
+                                          'label=CC;city=revenue:30,slots:2;city=revenue:30,slots:2;' \
+                                          'path=a:0,b:_0;path=a:3,b:_0;path=a:2,b:_1;path=a:5,b:_1'))
+    city, other = middle_hex.tile.cities
+    outsider = game.corporation_by_id('NWC')
+    place(city, corporation, :convict)
+
+    expect(game.colony_allowed?(outsider.find_token_by_type(:convict), city)).to be(true)
+    expect(game.colony_allowed?(outsider.find_token_by_type(:tourist), city)).to be(false)
+    expect(game.colony_allowed?(corporation.find_token_by_type(:miner), other)).to be(false)
+    revolt
+    expect(game.colony_allowed?(outsider.find_token_by_type(:miner), city)).to be(false)
+    expect(game.colony_allowed?(outsider.find_token_by_type(:miner), other)).to be(true)
+    expect(route_through(home, city, stop).revenue).to eq(30)
+
+    place(city, game.corporation_by_id('IG'), :normal)
+    expect(city.blocks?(corporation)).to be(true)
+    expect { route_through(home, city, stop).revenue }.to raise_error(Engine::GameError, /Route is not connected/)
+    expect(route_through(home, city).revenue).to eq(20)
+  end
+
   it 'distinguishes colony types with icons or letters and adds the owner on the map' do
     start(corporation)
     home = game.hex_by_id(corporation.coordinates)
@@ -209,6 +287,8 @@ describe Engine::Game::G22Mars::Game do
     convict = city.tokens.first
     expect(convict.logo).to end_with('#TRE-convict-map')
     expect(convict.simple_logo).to end_with('#TRE-C-map')
+    revolt
+    expect(convict).to have_attributes(status: :flipped, logo: prefix + 'convict-map', simple_logo: prefix + 'C-map')
   end
 
   it 'offers token placement only on the reachable cluster of a C-C hex' do
@@ -232,5 +312,66 @@ describe Engine::Game::G22Mars::Game do
     expect { round.process_action(wrong_city) }.to raise_error(Engine::GameError, /not connected/)
     city.add_reservation!(company, 0)
     expect(tokener.available_token_slot?(corporation, city, 0)).to be(false)
+  end
+
+  it 'gates the military base on both revolt and phase, permits a first lay, and preserves a home reservation' do
+    hex = game.hex_by_id(corporation.coordinates)
+    black = game.tiles.find { |tile| tile.name == 'MB' }
+    other = game.corporation_by_id('SRC')
+
+    expect(game.upgrades_to?(hex.tile, black)).to be_falsey
+    game.phase.next! until game.phase.tiles.include?(:black)
+    expect(game.upgrades_to?(hex.tile, black)).to be_falsey
+    revolt
+    expect(game.upgrades_to?(hex.tile, black)).to be(true)
+    expect(game.upgrades_to?(game.hex_by_id(other.coordinates).tile, black)).to be(false)
+
+    city = hex.tile.cities.first
+    expect(city).to be_reserved_by(corporation)
+    hex.lay(black)
+    game.build_military_base!(black.cities.first)
+    game.arrange_colonies!(black, '120')
+    start(corporation)
+    expect(black.cities.first.tokens[2]).to eq(corporation.placed_tokens.first)
+    expect(game.black_revenue(corporation, black.cities.first)).to eq(50)
+  end
+
+  context 'with three regions' do
+    let(:extra_rule) { [] }
+    let(:game) { described_class.new(%w[A B], seed: 5887, optional_rules: extra_rule) }
+    let(:alt_hex) { game.hex_by_id('H13') }
+
+    def try_crossing
+      west = game.hex_by_id('G8')
+      east = game.hex_by_id('I8')
+      a = add_track(west, [0])
+      b = add_track(east, [0])
+      place(a, corporation, :normal)
+      route_through(a, alt_hex.tile.nodes.first, b)
+    end
+
+    it 'replaces a region and its mine with a single outpost accessible from any edge' do
+      expect(game.corporations.size).to eq(6)
+      expect(game.mining_areas.keys).to eq(['MAG'])
+      expect(alt_hex.location_name).to eq('Red Desert')
+      expect(alt_hex.tile.towns.size).to eq(1)
+      expect(alt_hex.tile.exits.sort).to eq((0..5).to_a)
+      expect(game.upgrades_to?(alt_hex.tile, game.tiles.find { |tile| tile.name == 'AAP' })).to be(false)
+      expect(try_crossing.revenue).to eq(40)
+    end
+
+    context 'with Olympus Mons' do
+      let(:extra_rule) { [:olympus_mons] }
+
+      it 'replaces the alternate outpost with an impassable zero-value stop' do
+        expect(alt_hex.location_name).to eq('Olympus Mons')
+        stop = alt_hex.tile.nodes.first
+        expect(stop).to be_offboard
+        expect(stop.blocks?(corporation)).to be(true)
+        route = try_crossing
+        expect(stop.route_revenue(game.phase, route.train)).to eq(0)
+        expect { route.revenue }.to raise_error(Engine::GameError, /Route is not connected/)
+      end
+    end
   end
 end

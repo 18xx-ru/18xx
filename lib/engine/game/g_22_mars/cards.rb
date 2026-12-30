@@ -35,12 +35,29 @@ module Engine
           super.select { |card| card.owned_by_player? || card.owner.floated? }
         end
 
+        def revolt_cards!
+          @companies.each do |card|
+            next if card.closed? || card.revolt?
+            next if card.mining? && card.owned_by_corporation? && card.owner.floated?
+            next if card.id == 'PH' && card.activated?
+
+            card.close!
+          end
+          @graph.clear_graph_for_all
+        end
+
         def company_status_str(company)
           return 'Available after revolt' if company.revolt? && !revolt_happened?
           return unless company.activated?
           return "Attached to #{@hyperdrive.id}" if company.id == 'PH' && @hyperdrive
 
           'Activated'
+        end
+
+        def remove_colony!(token)
+          @log << "Removed #{token.corporation.name} #{token.type} token from #{token.hex.id}"
+          token.destroy!
+          @graph.clear_graph_for_all
         end
       end
     end
