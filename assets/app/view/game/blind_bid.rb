@@ -11,13 +11,11 @@ module View
         @round = @game.round
         @current_entity = @round.current_entity
         @step = @round.active_step
-        @current_actions = @step.current_actions
 
         choices = @step.blind_choices(@current_entity)
-        @count = choices.size
         max = @step.blind_max(@current_entity)
 
-        input = {}
+        input = []
         rows = choices.map.with_index do |entity, idx|
           label = @step.blind_label(entity)
 
@@ -30,6 +28,7 @@ module View
                          },
                          attrs: {
                            type: 'number',
+                           required: true,
                            min: 0,
                            max: max,
                            value: 0,
@@ -42,10 +41,12 @@ module View
         end
 
         click = lambda do
-          amounts = input.keys.map { |k| input[k].JS['elm'].JS['value'].to_i }
+          fields = input.map { |node| node.JS['elm'] }
+          next unless fields.all? { |field| field.JS.reportValidity }
+
           process_action(Engine::Action::BlindBid.new(
                            @game.current_entity,
-                           bids: amounts,
+                           bids: fields.map { |field| field.JS['valueAsNumber'] },
                          ))
         end
 
