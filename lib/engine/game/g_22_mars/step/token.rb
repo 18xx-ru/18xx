@@ -12,7 +12,7 @@ module Engine
           end
 
           def help
-            bonuses = "Miners add 10c, tourists add 10c"
+            bonuses = "Miners add 10c, tourists add #{@game.vip_evacuation ? 20 : 10}c"
             bonuses += ', convicts add 20c' unless @game.revolt_happened?
             "#{bonuses}. Match the other colonies in the cluster or place next to a home."
           end

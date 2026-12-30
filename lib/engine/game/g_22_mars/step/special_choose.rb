@@ -14,6 +14,7 @@ module Engine
           def setup
             @round.labor_transports = false
             @moving = nil
+            @evacuations = 0
           end
 
           def actions(entity)
@@ -24,34 +25,43 @@ module Engine
           end
 
           def blocks?
-            !!@moving
+            !!@moving || @evacuations.positive?
           end
 
           def description
-            'Government Decision'
+            @moving ? 'Government Decision' : 'Tourist Evacuation'
           end
 
           def pass_description
-            'Cancel move'
+            @moving ? 'Cancel move' : 'Finish evacuation'
           end
 
           def choice_name
-            "Move #{@moving.corporation.name} colony to"
+            @moving ? "Move #{@moving.corporation.name} colony to" : "Remove up to #{@evacuations} more tourists"
           end
 
           def choices
+            return tourist_choices unless @moving
+
             destinations(@moving).to_h { |city| [city.id, location(city)] }
           end
 
           def process_choose(action)
             raise GameError, 'Invalid colony' unless choices.key?(action.choice)
 
-            @game.move_colony!(@game.company_by_id('GD'), @moving, @game.city_by_id(action.choice))
-            @moving = nil
+            if @moving
+              @game.move_colony!(@game.company_by_id('GD'), @moving, @game.city_by_id(action.choice))
+              @moving = nil
+            else
+              @game.remove_colony!(colony(action.choice))
+              @evacuations -= 1
+              @evacuations = 0 if tourist_choices.empty?
+            end
           end
 
           def process_pass(_action)
             @moving = nil
+            @evacuations = 0
           end
 
           def choices_ability(card)
@@ -89,13 +99,18 @@ module Engine
             when 'LT'
               @round.labor_transports = !@round.labor_transports
               @log << "#{current_entity.name} #{@round.labor_transports ? 'selects' : 'cancels'} #{card.name}"
+            when 'VEP'
+              @game.evacuate_vips!(card)
+            when 'TE', 'SR', 'SFO'
+              @game.use_revolt_card!(card, colony(target), flip: mode == 'flip')
+              @evacuations = 2 if card.id == 'TE' && !tourist_choices.empty?
             end
           end
 
           private
 
           def activation_choices(card)
-            return {} if card.revolt?
+            return revolt_choices(card) if card.revolt?
 
             case card.id
             when 'TA'
@@ -185,6 +200,34 @@ module Engine
             end
           end
 
+          def tourist_choices
+            colonies.select { |_, t| t.type == :tourist }.transform_values do |t|
+              "Remove #{t.corporation.name} at #{location(t.city)}"
+            end
+          end
+
+          def revolt_choices(card)
+            return {} unless @game.revolt_happened?
+            return { 'activate' => 'Activate VIP Evacuation Plan' } if card.id == 'VEP'
+            return {} if card.owner.cash < Cards::REVOLT_COST
+            return tourist_choices if card.id == 'TE'
+
+            options = {}
+            seen = []
+            colonies.each do |id, token|
+              next unless token.type == :revolt
+
+              city = token.city
+              if card.id == 'SR'
+                options["#{id} flip"] = "Flip #{token.corporation.name} at #{location(city)}"
+                options["#{id} remove"] = "Remove #{token.corporation.name} at #{location(city)}"
+              elsif !seen.include?(city)
+                options[id] = "Remove all revolt tokens at #{location(city)}"
+                seen << city
+              end
+            end
+            options
+          end
         end
       end
     end
