@@ -43,6 +43,25 @@ module Engine
       let(:corp_1) { game.corporation_by_id('AR') }
       let(:corp_2) { game.corporation_by_id('IR') }
 
+      context 'when a replacement tile has fewer cities' do
+        let(:old_tile) { Tile.from_code('OO', :yellow, 'city=revenue:10;city=revenue:10') }
+        let(:hex) { described_class.new('A1', layout: :flat, tile: old_tile) }
+
+        it 'allows an unmapped empty city even after mapping another city' do
+          hex.lay(green_tile)
+          expect(hex.tile).to be(green_tile)
+        end
+
+        it 'identifies an unmapped token before moving any tokens' do
+          city = old_tile.cities.last
+          city.place_token(corp_1, corp_1.next_token, free: true)
+
+          expect { hex.lay(green_tile) }.to raise_error(GameError, /No city found.*AR/)
+          expect(city).to be_tokened_by(corp_1)
+          expect(old_tile.hex).to be(hex)
+        end
+      end
+
       context 'laying green' do
         it 'sets @tile to the given tile' do
           subject.lay(green_tile)

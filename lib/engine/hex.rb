@@ -117,6 +117,13 @@ module Engine
       # values: city on tile (AKA new_city)
       city_map = city_map_for(tile)
 
+      city_map.each do |old_city, new_city|
+        next if new_city
+
+        token = old_city.tokens.compact.first || old_city.extra_tokens.first
+        raise GameError, "No city found on new tile #{tile.id} for #{token.corporation.id}'s token from #{@tile}" if token
+      end
+
       # when upgrading, preserve reservations on previous tile
       city_map.each do |old_city, new_city|
         if new_city
@@ -286,15 +293,7 @@ module Engine
       # collect all tokens on the old tile, grouped by the city they will be
       # placed in on the new tile
       city_tokens = city_map.each_with_object(Hash.new { |h, k| h[k] = [] }) do |(old_city, new_city), tokens|
-        # some games replace hexes during setup for variants/etc by laying the
-        # alternate tile on the map, in which case the city map will not find a
-        # new city, but if they are no tokens anyway this is nothing to worry
-        # about
-        if new_city.nil?
-          next if tokens.empty?
-
-          raise GameError, "No city found on new tile #{tile.id} for #{token.corporation.id}'s token from #{@tile}"
-        end
+        next unless new_city
 
         tokens[new_city].concat(old_city.tokens.compact)
       end
