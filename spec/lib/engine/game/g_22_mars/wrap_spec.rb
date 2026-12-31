@@ -146,6 +146,26 @@ describe Engine::Game::G22Mars::Game do
     expect(run([left, game.edge_stops.fetch('outpost-B')], 2).revenue).to eq(40)
   end
 
+  it 'submits auto-routed runs starting at the second cluster of CC16' do
+    rex = game.corporation_by_id('REX')
+    hex = game.hex_by_id('H7')
+    hex.lay(game.tile_by_id('CC16-0'))
+    game.place_home_token(rex)
+    token = corporation.find_token_by_type(:convict)
+    hex.tile.cities.first.place_token(corporation, token, free: true, check_tokenable: false)
+    game.hex_by_id('H9').lay(game.tile_by_id('4-0'))
+    game.graph.clear
+
+    { '7' => 200, '8' => 210 }.each do |name, revenue|
+      train = game.trains.find { |t| t.name == name }
+      train.owner = rex
+      routes, = Engine::AutoRouter.new(game).path([train], rex)
+      route = routes.fetch(train).find { |r| r.visited_stops.size == 3 }
+      action = Engine::Action::RunRoutes.new(rex, routes: [route])
+      expect(submit(action.to_h).revenue).to eq(revenue)
+    end
+  end
+
   it 'counts the outpost in auto-router candidates' do
     left = station('D5', 2)
     station('D15', 1)
