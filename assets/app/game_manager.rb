@@ -69,6 +69,21 @@ module GameManager
     end
   end
 
+  def subscribe_to_game(user)
+    return unless @connection
+
+    game_id = @game_data['id']
+    last_action = @game_data['actions'].last
+    message_id = user_in_game?(user, @game_data) ? -2 : -1
+    @connection.subscribe(url(@game_data), message_id) do |action|
+      game = store['game']
+      next if !game || game.id != game_id
+      next if last_action && %w[id created_at].all? { |key| action[key] == last_action[key] }
+
+      yield game, action
+    end
+  end
+
   def create_game(params)
     @connection.safe_post('/game', params) do |data|
       store(:games, [data] + @games)
