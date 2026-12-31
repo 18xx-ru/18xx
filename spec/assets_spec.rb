@@ -1492,20 +1492,27 @@ describe 'Assets' do
   end
 
   describe 'live updates' do
-    def subscribed_paths(search)
+    def run_1889_script(body, action: nil)
       data = JSON.parse(File.read('public/fixtures/1889/314.json')).merge('loaded' => true)
       script = <<~RUBY
         # backtick_javascript: true
         require 'app'
         require_tree 'engine/game/g_1889'
-        `globalThis.URLSearchParams = function() { this.get = function(key) { return key == 'action' ? #{search.to_json} : null } }`
+        `globalThis.URLSearchParams = function() { this.get = function(key) { return key == 'action' ? #{action.to_json} : null } }`
+        game_data = JSON.parse(#{data.to_json.inspect})
+        #{body}
+      RUBY
+      subject.context(['1889']).eval(Opal.compile(script))
+    end
+
+    def subscribed_paths(search)
+      run_1889_script(<<~RUBY, action: search)
         paths = []
         connection = Object.new
         connection.define_singleton_method(:subscribe) { |path, &_block| paths << path }
-        App.html(connection: connection, app_route: '/game/314', game_data: JSON.parse(#{data.to_json.inspect}))
+        App.html(connection: connection, app_route: '/game/314', game_data: game_data)
         paths.to_n
       RUBY
-      subject.context(['1889']).eval(Opal.compile(script))
     end
 
     it 'subscribes to the game from its current action' do
@@ -1514,6 +1521,36 @@ describe 'Assets' do
 
     it 'subscribes to the game from a link to an earlier action' do
       expect(subscribed_paths('95')).to eq(['/game/314'])
+    end
+
+    def action_types_after_conflicting_update(refresh:)
+      run_1889_script(<<~RUBY)
+        server_data = game_data.merge('actions' => game_data['actions'].dup)
+        move = game_data['actions'].pop
+        receive = nil
+        connection = Object.new
+        connection.define_singleton_method(:subscribe) { |_, &block| receive = block }
+        connection.define_singleton_method(:get) { |_, &block| block.call(server_data) }
+        app = App.new(nil, connection: connection, app_route: '/game/314', game_data: game_data)
+        app.html
+
+        game = app.store[:game]
+        game.process_action({ 'type' => 'message', 'entity_type' => 'player',
+                              'entity' => game.players.first.id, 'message' => 'Local chat' })
+        local_action = game.raw_actions.last
+        app.store[:game_data]['actions'] << local_action
+        notice = #{refresh} ? { 'id' => move['id'], 'refresh' => true } : move
+        receive.call(notice)
+        [local_action['id'] == move['id'], app.store[:game].raw_actions.last['type']].to_n
+      RUBY
+    end
+
+    it 'loads the server move when a local message has already used its id' do
+      expect(action_types_after_conflicting_update(refresh: false)).to eq([true, 'bankrupt'])
+    end
+
+    it 'applies a sealed-bid refresh when a local message has already used its id' do
+      expect(action_types_after_conflicting_update(refresh: true)).to eq([true, 'bankrupt'])
     end
   end
 
