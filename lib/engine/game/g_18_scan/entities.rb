@@ -130,10 +130,6 @@ module Engine
             color: '#5b74b4',
             abilities: [
               {
-                type: 'train_limit',
-                increase: -2,
-              },
-              {
                 type: 'token',
                 hexes: ['B11'],
                 cheater: true,
@@ -155,10 +151,6 @@ module Engine
             color: '#5b74b4',
             abilities: [
               {
-                type: 'train_limit',
-                increase: -2,
-              },
-              {
                 type: 'token',
                 hexes: ['F11'],
                 cheater: true,
@@ -179,10 +171,6 @@ module Engine
             destination_coordinates: 'D7',
             color: '#5b74b4',
             abilities: [
-              {
-                type: 'train_limit',
-                increase: -2,
-              },
               {
                 type: 'token',
                 hexes: ['D7'],

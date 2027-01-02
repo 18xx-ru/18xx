@@ -13,7 +13,7 @@ module Engine
         include Map
         include Entities
 
-        GAME_END_CHECK = { bank: :full_or }.freeze
+        DIVIDEND_PRICE_MULTIPLES = [1, 2].freeze
 
         BANKRUPTCY_ENDS_GAME_AFTER = :all_but_one
 
@@ -39,8 +39,7 @@ module Engine
 
         EBUY_DEPOT_TRAIN_MUST_BE_CHEAPEST = false
 
-        # Custom constants
-        SJ_NAME = 'SJ'
+        PLAYER_VALUE_INCLUDES_COMPANIES = false
 
         SJ_START_PRICE = 100
 
@@ -97,21 +96,21 @@ module Engine
             name: '3',
             on: '3',
             train_limit: { minor: 2, major: 4 },
-            tiles: %w[yellow green],
+            tiles: %i[yellow green],
             operating_rounds: 2,
           },
           {
             name: '4',
             on: '4',
-            train_limit: { minor: 2, major: 3 },
-            tiles: %w[yellow green],
+            train_limit: { minor: 1, major: 3 },
+            tiles: %i[yellow green],
             operating_rounds: 2,
           },
           {
             name: '5',
             on: '5',
             train_limit: { national: 3, major: 2 },
-            tiles: %w[yellow green brown],
+            tiles: %i[yellow green brown],
             operating_rounds: 2,
             status: %w[sj_can_float],
           },
@@ -119,7 +118,7 @@ module Engine
             name: '5E',
             on: '5E',
             train_limit: { national: 3, major: 2 },
-            tiles: %w[yellow green brown],
+            tiles: %i[yellow green brown],
             operating_rounds: 2,
             status: %w[sj_can_float],
           },
@@ -127,7 +126,7 @@ module Engine
             name: '4D',
             on: '4D',
             train_limit: { national: 3, major: 2 },
-            tiles: %w[yellow green brown],
+            tiles: %i[yellow green brown],
             operating_rounds: 2,
             status: %w[sj_can_float],
           },
@@ -144,8 +143,8 @@ module Engine
               {
                 name: '1+1',
                 distance: [
-                  { 'nodes' => ['city'], 'pay' => 1, 'visit' => 1 },
                   { 'nodes' => ['town'], 'pay' => 1, 'visit' => 1 },
+                  { 'nodes' => %w[city town], 'pay' => 1, 'visit' => 1 },
                 ],
                 price: 80,
               },
@@ -161,8 +160,8 @@ module Engine
               {
                 name: '2+2',
                 distance: [
-                  { 'nodes' => ['city'], 'pay' => 2, 'visit' => 2 },
                   { 'nodes' => ['town'], 'pay' => 2, 'visit' => 2 },
+                  { 'nodes' => %w[city town], 'pay' => 2, 'visit' => 2 },
                 ],
                 price: 180,
               },
@@ -181,8 +180,8 @@ module Engine
               {
                 name: '3+3',
                 distance: [
-                  { 'nodes' => ['city'], 'pay' => 3, 'visit' => 3 },
                   { 'nodes' => ['town'], 'pay' => 3, 'visit' => 3 },
+                  { 'nodes' => %w[city town], 'pay' => 3, 'visit' => 3 },
                 ],
                 price: 280,
               },
@@ -200,8 +199,8 @@ module Engine
               {
                 name: '4+4',
                 distance: [
-                  { 'nodes' => ['city'], 'pay' => 4, 'visit' => 4 },
                   { 'nodes' => ['town'], 'pay' => 4, 'visit' => 4 },
+                  { 'nodes' => %w[city town], 'pay' => 4, 'visit' => 4 },
                 ],
                 price: 480,
               },
@@ -231,7 +230,7 @@ module Engine
             ],
             available_on: '5E',
             price: 800,
-            num: 2,
+            num: 6,
           },
         ].freeze
 
@@ -275,9 +274,40 @@ module Engine
           ])
         end
 
+        def init_share_pool
+          SharePool.new(self, allow_president_sale: true, no_rebundle_president_buy: true)
+        end
+
+        def can_buy_presidents_share_directly_from_market?(corporation)
+          corporation.receivership?
+        end
+
+        def operating_order
+          super.select(&:owned_by_player?)
+        end
+
+        def check_sale_timing?(entity, bundle)
+          !bundle.corporation.receivership? && super
+        end
+
+        def bankrupt!(player, corporation)
+          player.shares_by_corporation.each_value do |shares|
+            next if shares.empty?
+
+            @share_pool.transfer_shares(ShareBundle.new(shares.dup), @share_pool)
+          end
+          player.companies.each do |company|
+            company.owner = @bank
+            minor_by_id(company.id)&.owner = nil
+          end
+          player.companies.clear
+          player.spend(player.cash, corporation) if player.cash.positive?
+          declare_bankrupt(player)
+        end
+
         def operating_round(round_num)
           Round::Operating.new(self, [
-            Engine::Step::Bankrupt,
+            G18Scan::Step::Bankrupt,
             G18Scan::Step::Track,
             # G18Scan::Step::DestinationToken
             # G18Scan::Step::DestinationRun
@@ -290,7 +320,11 @@ module Engine
           ], round_num: round_num)
         end
 
-        def ipo_name
+        def must_buy_train?(entity)
+          entity.corporation? && super
+        end
+
+        def ipo_name(_entity = nil)
           'Treasury'
         end
 
