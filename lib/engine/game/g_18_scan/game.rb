@@ -40,6 +40,8 @@ module Engine
         EBUY_DEPOT_TRAIN_MUST_BE_CHEAPEST = false
 
         PLAYER_VALUE_INCLUDES_COMPANIES = false
+        DESTINATION_BONUS = 80
+        COPENHAGEN = 'F3'
 
         SJ_START_PRICE = 100
 
@@ -240,6 +242,7 @@ module Engine
           @exchange_shares.each { |share| share.buyable = false }
           @minors.each do |minor|
             hex_by_id(minor.coordinates).tile.cities[minor.city || 0].add_reservation!(minor)
+            destination(minor).assign!(minor)
           end
           @private_shares = {}
           all_companies_with_ability(:shares) do |company, ability|
@@ -247,6 +250,10 @@ module Engine
             @private_shares[company] = share
             share.buyable = false
           end
+        end
+
+        def destination(minor)
+          hex_by_id(minor.destination_coordinates)
         end
 
         def next_round!
@@ -325,15 +332,19 @@ module Engine
           Round::Operating.new(self, [
             G18Scan::Step::Bankrupt,
             G18Scan::Step::Track,
-            # G18Scan::Step::DestinationToken
-            # G18Scan::Step::DestinationRun
+            G18Scan::Step::DestinationRun,
             Engine::Step::Token,
-            # G18Scan::Step::BonusToken
             Engine::Step::Route,
             G18Scan::Step::Dividend,
             Engine::Step::DiscardTrain,
             G18Scan::Step::BuyTrain,
           ], round_num: round_num)
+        end
+
+        def assignment_tokens(assignment, simple_logos = false)
+          return "/icons/#{assignment.logo_filename}" if assignment.is_a?(Engine::Minor)
+
+          super
         end
 
         def must_buy_train?(entity)
@@ -346,6 +357,34 @@ module Engine
 
         def sj
           @sj ||= corporation_by_id('SJ')
+        end
+
+        def check_destinations!(operator)
+          index = @minors.index(operator) || 0
+          @round.destinations = @minors.rotate(index).select do |minor|
+            next if !minor.owned_by_player? || !destination(minor).assigned?(minor)
+
+            nodes = @graph.connected_nodes_by_token(minor, minor.tokens.first.city)
+            nodes[destination(minor).tile.cities.first]
+          end
+          @round.steps.find { |step| step.is_a?(G18Scan::Step::DestinationRun) }.start_runs
+        end
+
+        def destination_token_available?(minor)
+          tile = destination(minor).tile
+          minor.next_token && (tile.color == :yellow || tile.cities.first.tokenable?(minor, free: true))
+        end
+
+        def place_destination_token!(minor)
+          city = destination(minor).tile.cities.first
+          city.place_token(minor, minor.next_token, free: true, cheater: city.tile.color == :yellow)
+          clear_graph
+          @log << "#{minor.name} places a free station in #{city.hex.location_name}"
+        end
+
+        def consenter_for_choice(entity, choice, _label)
+          owner = company_by_id(choice)&.owner
+          owner if owner&.player? && owner != entity.player
         end
 
         def mine
@@ -446,24 +485,13 @@ module Engine
         end
 
         def upgrades_to?(from, to, _special = false, selected_company: nil)
-          # Y cities are same as plain in yellow
-          return to.name == '5' if from.color == :white && from.label.to_s == 'Y'
-
-          # Copenhagen
+          return to.name == '403' if from.color == :white && from.label.to_s == 'COP'
           return to.name == '121' if from.name == '403'
           return to.name == '584' if from.name == '121'
 
-          # Oslo
-          return to.name == '623' if from.name == '622' && from.hex.name == 'D7'
-
-          # Helsinki, Stockholm
-          return to.name == '582' if from.name == '622' && %w[G14 F11].include?(from.hex.name)
+          return to.name == (from.hex.id == 'D7' ? '623' : '582') if from.name == '622' && from.hex
 
           super
-        end
-
-        def copenhagen_dit_upgrade?(from, to)
-          from.name == '403' && to.name == '121'
         end
 
         def update_float_percent(percent)
@@ -508,6 +536,7 @@ module Engine
           @minors.each_with_index do |minor, index|
             share = @exchange_shares[index]
             share.buyable = true
+            destination(minor).remove_assignment!(minor)
             unless minor.floated?
               hex_by_id(minor.coordinates).tile.cities.each { |city| city.remove_reservation!(minor) }
               minor.close!

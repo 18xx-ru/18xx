@@ -7,39 +7,56 @@ module Engine
     module G18Scan
       module Step
         class Track < Engine::Step::Track
-          def old_exits_are_preserved?(old_paths, new_paths)
-            old_exits = old_paths.flat_map(&:exits).uniq
-            new_exits = new_paths.flat_map(&:exits).uniq
+          def setup
+            super
+            @sjs = false
+          end
 
-            (old_exits - new_exits).empty?
+          def actions(entity)
+            result = super
+            return result if result.empty? || @sjs || !@game.company_by_id('SJS').owned_by_player?
+
+            hex = @game.hex_by_id(@game.class::COPENHAGEN)
+            return result if hex.tile.color == :green || !available_hex(entity, hex) || potential_tiles(entity, hex).empty?
+
+            result + ['choose']
+          end
+
+          def choice_name
+            'Copenhagen'
+          end
+
+          def choices
+            { 'SJS' => 'Use SJS to build for free' }
+          end
+
+          def process_choose(action)
+            raise GameError, 'Invalid choice' unless action.choice == 'SJS'
+
+            @sjs = true
+            @log << "#{action.entity.name} uses SJS to build in Copenhagen"
+          end
+
+          def pay_tile_cost!(entity, tile, rotation, hex, spender, cost, extra_cost)
+            cost = 0 if @sjs && hex.id == @game.class::COPENHAGEN
+            super
           end
 
           def legal_tile_rotation?(entity, hex, tile)
-            return super unless @game.copenhagen_dit_upgrade?(hex.tile, tile)
+            return super if hex.tile.name != '403' || tile.name != '121'
 
-            # simplified version of super
-            old_paths = hex.tile.paths
-
-            new_paths = tile.paths
-            new_exits = tile.exits
-
-            # substituted path check: allow dit/city -> city/city upgrade
-            new_exits.all? { |edge| hex.neighbors[edge] } &&
-              new_exits.intersect?(hex_neighbors(entity, hex)) &&
-              old_exits_are_preserved?(old_paths, new_paths)
+            tile.exits.all? { |edge| hex.neighbors[edge] } &&
+              tile.exits.intersect?(hex_neighbors(entity, hex) || []) &&
+              (hex.tile.exits - tile.exits).empty?
           end
 
-          # preserve label on Y cities because they use unlabeled yellow tiles
           def process_lay_tile(action)
-            old_tile = action.hex.tile
-
             super
-
-            return unless old_tile.label.to_s == 'Y'
-
-            old_tile.label = nil if old_tile.color == :yellow
-
-            action.tile.label = 'Y' if action.tile.color == :yellow
+            if action.tile.name == '622'
+              tokens = action.tile.cities.first.tokens.compact.select { |token| token.corporation == @game.sj }
+              tokens.last.remove! if tokens.size > 1
+            end
+            @game.check_destinations!(action.entity)
           end
         end
       end

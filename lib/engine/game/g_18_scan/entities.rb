@@ -58,23 +58,13 @@ module Engine
             value: 180,
             revenue: 30,
             desc:
-              'May lay or upgrade a COP (F3) tile for free. '\
+              'May lay or upgrade the yellow COP (F3) tile for free until DSB buys its first train. '\
               'Comes with a president\'s certificate of the '\
               'Danske Statsbaner (DSB)',
             abilities: [
               { type: 'no_buy' },
               { type: 'shares', shares: 'DSB_0' },
               { type: 'close', when: 'bought_train', corporation: 'DSB' },
-              {
-                type: 'tile_lay',
-                hexes: %w[F3],
-                tiles: %w[403 121 584],
-                when: 'owning_player_track',
-                owner_type: 'player',
-                count: 1,
-                consume_tile_lay: true,
-                special: true,
-              },
             ],
             color: nil,
           },
@@ -85,26 +75,26 @@ module Engine
             revenue: 0,
             desc:
               'Owner takes control of Minor Company 1, which begins in '\
-              'Malmo (G4) and has destination in Goteborg (B11). When Phase 5 '\
+              'Malmö (G4) and has destination in Göteborg (E6). When Phase 5 '\
               'begins, the Minor Company closes, transferring all belongings '\
               'to SJ, but its owner receives a 10% share in SJ.',
             abilities: [{ type: 'no_buy', owner_type: 'player' }],
           },
           {
             sym: '2',
-            name: 'Nordvärsta Stambanan',
+            name: 'Nordvästra Stambanan',
             value: 220,
             revenue: 0,
             desc:
               'Owner takes control of Minor Company 2, which begins in '\
-              'Stockholm (F11/NW) and has destination in Trondheim (F11). '\
+              'Stockholm (F11/NW) and has destination in Trondheim (B11). '\
               'When Phase 5 begins, the Minor Company closes, transferring '\
               'all belongings to SJ, but its owner receives a 10% share in SJ.',
             abilities: [{ type: 'no_buy', owner_type: 'player' }],
           },
           {
             sym: '3',
-            name: 'Värsta Stambanan',
+            name: 'Västra Stambanan',
             value: 200,
             revenue: 0,
             desc:
@@ -114,7 +104,6 @@ module Engine
               'belongings to SJ, but its owner receives a 10% share in SJ.',
             abilities: [{ type: 'no_buy', owner_type: 'player' }],
           },
-
         ].freeze
 
         MINORS = [
@@ -126,21 +115,12 @@ module Engine
             type: 'minor',
             tokens: [0, 40],
             coordinates: 'G4',
-            destination_coordinates: 'B11',
+            destination_coordinates: 'E6',
             color: '#5b74b4',
-            abilities: [
-              {
-                type: 'token',
-                hexes: ['B11'],
-                cheater: true,
-                price: 0,
-                special_only: true,
-              },
-            ],
           },
           {
             sym: '2',
-            name: 'Nordvärsta Stambanan',
+            name: 'Nordvästra Stambanan',
             logo: '18_scan/2',
             simple_logo: '18_scan/2.alt',
             type: 'minor',
@@ -149,15 +129,6 @@ module Engine
             city: 1,
             destination_coordinates: 'B11',
             color: '#5b74b4',
-            abilities: [
-              {
-                type: 'token',
-                hexes: ['F11'],
-                cheater: true,
-                price: 0,
-                special_only: true,
-              },
-            ],
           },
           {
             sym: '3',
@@ -170,15 +141,6 @@ module Engine
             city: 0,
             destination_coordinates: 'D7',
             color: '#5b74b4',
-            abilities: [
-              {
-                type: 'token',
-                hexes: ['D7'],
-                cheater: true,
-                price: 0,
-                special_only: true,
-              },
-            ],
           },
         ].freeze
 
@@ -221,7 +183,7 @@ module Engine
           },
           {
             sym: 'VR',
-            name: 'Valtionraurariet',
+            name: 'Valtionrautatiet',
             type: 'major',
             logo: '18_scan/VR',
             simple_logo: '18_scan/VR.alt',
