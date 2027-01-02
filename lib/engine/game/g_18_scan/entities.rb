@@ -237,6 +237,7 @@ module Engine
             logo: '18_scan/SJ',
             simple_logo: '18_scan/SJ.alt',
             type: 'national',
+            capitalization: :full,
             float_percent: 50,
             floatable: false,
             tokens: [0, 100, 100, 100, 100, 100],

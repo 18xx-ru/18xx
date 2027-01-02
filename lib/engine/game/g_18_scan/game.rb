@@ -236,20 +236,10 @@ module Engine
 
         def setup
           par_corporation(sj, @stock_market.par_prices.find { |price| price.price == SJ_START_PRICE })
-          # Minors come with a trade-in share of SJ
-          minors.each do |minor|
-            share = sj_share_by_minor(minor.name)
-            share.buyable = false
-            share.counts_for_limit = false
-
-            # Reserve token locations for minors
-            cities = hex_by_id(minor.coordinates).tile.cities
-
-            if minor.city
-              cities[minor.city].add_reservation!(minor)
-            else
-              cities.first.add_reservation!(minor)
-            end
+          @exchange_shares = sj.shares.last(@minors.size)
+          @exchange_shares.each { |share| share.buyable = false }
+          @minors.each do |minor|
+            hex_by_id(minor.coordinates).tile.cities[minor.city || 0].add_reservation!(minor)
           end
           @private_shares = {}
           all_companies_with_ability(:shares) do |company, ability|
@@ -402,6 +392,10 @@ module Engine
           end
         end
 
+        def place_home_token(corporation)
+          super unless corporation == sj
+        end
+
         def float_str(entity)
           return 'Floats in phase 5' if entity == sj && !entity.floatable
 
@@ -409,14 +403,17 @@ module Engine
         end
 
         def float_corporation(corporation)
-          return super unless corporation == sj
+          if corporation == sj
+            @bank.spend(SJ_START_PRICE * 7, sj)
+            @log << "#{sj.name} floats and receives #{format_currency(SJ_START_PRICE * 7)}"
+          else
+            super
+          end
+          return unless corporation.capitalization == :full
 
-          @log << "#{corporation.name} floats"
-
-          initial_cash = corporation.par_price.price * 7
-          @bank.spend(initial_cash, corporation)
-
-          @log << "#{corporation.name} receives #{format_currency(initial_cash)}"
+          corporation.shares.dup.each do |share|
+            @share_pool.transfer_shares(share.to_bundle, @share_pool, allow_president_change: false)
+          end
         end
 
         def revenue_for(route, stops)
@@ -508,60 +505,36 @@ module Engine
         end
 
         def event_close_minors!
+          @minors.each_with_index do |minor, index|
+            share = @exchange_shares[index]
+            share.buyable = true
+            unless minor.floated?
+              hex_by_id(minor.coordinates).tile.cities.each { |city| city.remove_reservation!(minor) }
+              minor.close!
+              next
+            end
+
+            @share_pool.buy_shares(minor.player, share, exchange: :free, allow_president_change: sj.ipoed) if minor.player
+            merge_minor!(minor)
+          end
+          clear_graph
           sj.floatable = true
-          sj.spend(sj.cash, bank) if sj.cash.positive?
-
-          @minors.each { |minor| merge_and_close_minor(minor) }
-
+          float_corporation(sj) if sj.ipoed && sj.floated?
           @log << "-- Event: #{sj.name} is formed --"
         end
 
-        def sj_share_by_minor(name)
-          @reserved_shares ||= {}
-          @reserved_shares[name] ||=
-            case name
-            when '1'
-              sj.shares[6]
-            when '2'
-              sj.shares[7]
-            when '3'
-              sj.shares[8]
-            end
-        end
+        def merge_minor!(minor)
+          @log << "#{minor.name} transfers its assets to #{sj.name}"
+          minor.tokens.select(&:used).each do |token|
+            city = token.city
+            token.remove!
+            next if city.tokened_by?(sj)
 
-        def merge_and_close_minor(minor)
-          company = company_by_id(minor.name)
-          share = sj_share_by_minor(minor.name)
-
-          msg = "#{minor.name} merges into #{sj.name}"
-          msg += ' receiving' if minor.cash.positive? || minor.trains.any?
-          msg += " #{minor.trains.map(&:name).join(', ')}" if minor.trains.any?
-          msg += ' and' if minor.cash.positive? && minor.trains.any?
-          msg += " #{format_currency(minor.cash)}" if minor.cash.positive?
-          @log << msg
-
-          # Award reserved share
-          share.buyable = true
-          @share_pool.buy_shares(minor.player, share, exchange: :free, exchange_price: 0)
-
-          # Transfer tokens
-          minor.tokens.dup.each do |token|
-            if !token.hex || token.hex.tile.cities.any? { |c| c.tokened_by?(sj) }
-              token.remove!
-            else
-              token.swap!(sj.next_token)
-            end
+            city.place_token(sj, sj.next_token, free: true, cheater: true, same_hex_allowed: true)
           end
-
           minor.spend(minor.cash, sj) if minor.cash.positive?
-
-          # Transfer trains
-          minor.trains.dup.each do |train|
-            buy_train(sj, train, :free)
-          end
-
+          minor.trains.dup.each { |train| buy_train(sj, train, :free) }
           minor.close!
-          company.close!
         end
       end
     end
