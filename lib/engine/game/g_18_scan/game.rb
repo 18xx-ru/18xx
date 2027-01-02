@@ -235,6 +235,7 @@ module Engine
         ].freeze
 
         def setup
+          par_corporation(sj, @stock_market.par_prices.find { |price| price.price == SJ_START_PRICE })
           # Minors come with a trade-in share of SJ
           minors.each do |minor|
             share = sj_share_by_minor(minor.name)
@@ -250,6 +251,20 @@ module Engine
               cities.first.add_reservation!(minor)
             end
           end
+          @private_shares = {}
+          all_companies_with_ability(:shares) do |company, ability|
+            share = ability.shares.first
+            @private_shares[company] = share
+            share.buyable = false
+          end
+        end
+
+        def next_round!
+          return super if !@round.auction? || buyable_bank_owned_companies.empty?
+
+          @operating_rounds = @phase.operating_rounds
+          reorder_players
+          @round = new_operating_round
         end
 
         def corporation_opts
@@ -263,19 +278,30 @@ module Engine
         def new_auction_round
           Round::Auction.new(self, [
             G18Scan::Step::CompanyPendingPar,
-            G18Scan::Step::WaterfallAuction,
+            G18Scan::Step::BuyCert,
           ])
         end
 
         def stock_round
           Round::Stock.new(self, [
             Engine::Step::DiscardTrain,
+            G18Scan::Step::CompanyPendingPar,
             G18Scan::Step::BuySellParShares,
           ])
         end
 
         def init_share_pool
           SharePool.new(self, allow_president_sale: true, no_rebundle_president_buy: true)
+        end
+
+        def par_corporation(corporation, share_price)
+          super if corporation != sj || !sj.share_price
+        end
+
+        def can_par?(corporation, parrer)
+          return false if !corporation.ipoed && !corporation.par_pending && !corporation.presidents_share.buyable
+
+          super
         end
 
         def can_buy_presidents_share_directly_from_market?(corporation)
@@ -346,6 +372,34 @@ module Engine
 
         def ferry_included(route)
           route.corporation.assigned?(ferry.id) && route.hexes.any? { |h| h.id == 'L7' }
+        end
+
+        def after_buy_company(player, company, price)
+          share = abilities(company, :shares)&.shares&.first
+          share.buyable = true if share
+          super
+          place_home_token(share.corporation) if share&.corporation&.floated?
+
+          return unless (minor = minor_by_id(company.sym))
+
+          minor.owner = player
+          return if minor.floated?
+
+          @log << "Minor #{minor.name} floats"
+          minor.float!
+          place_home_token(minor)
+          bank.spend(price, minor)
+        end
+
+        def after_par(corporation)
+          super
+          return unless corporation.capitalization == :incremental
+
+          @private_shares.each do |company, share|
+            next if !company.closed? || share.corporation != corporation || share.owner == corporation
+
+            @bank.spend(corporation.par_price.price, corporation)
+          end
         end
 
         def float_str(entity)
@@ -446,6 +500,11 @@ module Engine
           end
 
           @log << '-- Event: New corporations will be started as full capitalization --'
+        end
+
+        def event_close_companies!
+          @private_shares.each_value { |share| share.buyable = true }
+          super
         end
 
         def event_close_minors!
