@@ -39,13 +39,26 @@ module Engine
 
         EBUY_DEPOT_TRAIN_MUST_BE_CHEAPEST = false
 
+        ASSIGNMENT_TOKENS = {
+          'Mine' => '/icons/18_scan/mine_token.svg',
+          'Ferry' => '/icons/18_scan/ferry_token.svg',
+        }.freeze
+
         PLAYER_VALUE_INCLUDES_COMPANIES = false
         DESTINATION_BONUS = 80
+        MINE_HEX = 'A20'
         COPENHAGEN = 'F3'
 
         SJ_START_PRICE = 100
 
         MINOR_SUBSIDY = 10
+
+        TOKEN_PRICES = {
+          'Mine' => 50,
+          'Ferry' => 20,
+        }.freeze
+
+        FERRY_HEX = 'G12'
 
         EVENTS_TEXT = Base::EVENTS_TEXT.merge(
           'float_3' => [
@@ -333,6 +346,7 @@ module Engine
             G18Scan::Step::Bankrupt,
             G18Scan::Step::Track,
             G18Scan::Step::DestinationRun,
+            G18Scan::Step::BonusToken,
             Engine::Step::Token,
             Engine::Step::Route,
             G18Scan::Step::Dividend,
@@ -357,6 +371,23 @@ module Engine
 
         def sj
           @sj ||= corporation_by_id('SJ')
+        end
+
+        def bonus_token_available?(id)
+          company = company_by_id(id)
+          return false if !company.owned_by_player? && !sj.floatable
+
+          all_corporations.count { |entity| !entity.closed? && entity.assigned?(id) } < (id == 'Mine' ? 1 : 2)
+        end
+
+        def buy_bonus_token!(entity, id)
+          company = company_by_id(id)
+          price = TOKEN_PRICES.fetch(id)
+          seller = company.owner || @bank
+          entity.spend(price, seller)
+          entity.assign!(id)
+          @log << "#{entity.name} buys a #{id} token from #{seller.name} for #{format_currency(price)}"
+          company.close! unless bonus_token_available?(id)
         end
 
         def check_destinations!(operator)
@@ -387,20 +418,20 @@ module Engine
           owner if owner&.player? && owner != entity.player
         end
 
-        def mine
-          @mine ||= company_by_id('Mine')
+        def mine_included?(route)
+          route.corporation.assigned?('Mine') && !express?(route.train) && route.hexes.any? { |h| h.id == MINE_HEX }
         end
 
-        def mine_included(route)
-          route.corporation.assigned?(mine.id) && route.hexes.any? { |h| h.id == 'A20' }
+        def mine_bonus?(route)
+          mine_included?(route) && route == route.routes.find { |r| mine_included?(r) }
         end
 
-        def ferry
-          @ferry ||= company_by_id('Ferry')
+        def ferry_bonus?(route)
+          route.corporation.assigned?('Ferry') && route.all_hexes.any? { |hex| hex.id == FERRY_HEX }
         end
 
-        def ferry_included(route)
-          route.corporation.assigned?(ferry.id) && route.hexes.any? { |h| h.id == 'L7' }
+        def express?(train)
+          %w[5E 4D].include?(train.name)
         end
 
         def after_buy_company(player, company, price)
@@ -458,8 +489,8 @@ module Engine
         def revenue_for(route, stops)
           revenue = super
 
-          revenue += 20 if ferry_included(route)
-          revenue += 50 if mine_included(route)
+          revenue += route.train.name == '4D' ? 40 : 20 if ferry_bonus?(route)
+          revenue += 50 if mine_bonus?(route)
 
           revenue
         end
@@ -467,21 +498,24 @@ module Engine
         def revenue_str(route)
           str = super
 
-          str += ' + Stockholm-Åbo Ferry' if ferry_included(route)
-          str += ' + Lapland Ore Mine' if mine_included(route)
+          str += ' + Stockholm-Åbo Ferry' if ferry_bonus?(route)
+          str += ' + Lapland Ore Mine' if mine_bonus?(route)
 
           str
         end
 
-        def check_connected(route, corporation)
+        def check_distance(route, visits, train = nil)
           super
-
-          route.visited_stops.each do |node|
-            # Cannot rely on offboard? because all of them are cities
-            if node.tile.color == :red && node.city? && !node.tokened_by?(corporation)
-              raise GameError, 'Can only run to tokened offboards'
-            end
+          if express?(train || route.train) && visits.count(&:city?) < 2
+            raise GameError, 'Express trains must visit at least two cities'
           end
+
+          offboards = visits.select { |node| node.city? && node.tile.color == :red }
+          return if offboards.empty?
+
+          raise GameError, 'Only one off-map area per route' if offboards.size > 1
+          raise GameError, 'Off-map area must be a route end' unless [visits.first, visits.last].include?(offboards.first)
+          raise GameError, 'Off-map area needs a station' unless offboards.first.tokened_by?(route.corporation)
         end
 
         def upgrades_to?(from, to, _special = false, selected_company: nil)
@@ -561,6 +595,7 @@ module Engine
 
             city.place_token(sj, sj.next_token, free: true, cheater: true, same_hex_allowed: true)
           end
+          minor.assignments.each_key { |id| sj.assign!(id) }
           minor.spend(minor.cash, sj) if minor.cash.positive?
           minor.trains.dup.each { |train| buy_train(sj, train, :free) }
           minor.close!
